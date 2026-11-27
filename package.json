@@ -1,0 +1,35 @@
+{
+  "name": "@signerreach/reserve",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Experimental: check whether a Stellar classic account can pay the fee and the reserve for a plan of signer changes, in the order the network applies them.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc -p tsconfig.build.json",
+    "test": "node --test --test-reporter=spec \"test/**/*.test.ts\"",
+    "vectors": "node scripts/generate-vectors.mjs",
+    "vectors:check": "node scripts/generate-vectors.mjs --check"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4",
+    "typescript": "5.9.3"
+  }
+}
