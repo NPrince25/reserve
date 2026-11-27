@@ -1,5 +1,10 @@
 # The library against Stellar Testnet, 2026-11-27 (tiers 1 and 2)
 
+> **Run 2, made with the corrected tool, is in
+> [`../testnet-2026-11-27-run-2/`](../testnet-2026-11-27-run-2/README.md).** It classifies
+> the two own-key cases correctly (rejected at submission, no fee) and repeats the other 29
+> results. This note and its files are left as the first run produced them.
+
 Thirty-one cases, each on a fresh account whose balance was set to an exact number of
 stroops. For each, the library predicted the plan **from a read of the account**, the
 prediction was written down **before** anything was submitted, and then the plan was
