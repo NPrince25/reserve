@@ -117,6 +117,10 @@ node scripts/mutation-check.mjs
 To regenerate or re-check the vectors, you need the published binary. See
 [vectors/README.md](vectors/README.md).
 
+[tools/testnet](tools/testnet/README.md) is a tool that runs the library's predictions
+against Stellar Testnet and records whether the network agrees. It has not been run yet,
+so nothing in the table above relies on it.
+
 ## Status and licence
 
 Version `0.0.0`, `"private": true`: nothing here is published. Apache-2.0. Not

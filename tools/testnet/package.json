@@ -1,0 +1,19 @@
+{
+  "name": "reserve-testnet",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Runs the reserve library's predictions against Stellar Testnet and records whether the network agrees. A development tool, not part of the library.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "dry-run": "node run.mjs --dry-run",
+    "run": "node run.mjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@stellar/stellar-sdk": "17.4.0"
+  }
+}
