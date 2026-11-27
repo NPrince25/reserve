@@ -1,0 +1,5 @@
+node_modules/
+dist/
+.oracle/
+*.log
+.DS_Store
