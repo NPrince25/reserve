@@ -25,29 +25,35 @@ export const reasonFromOperationCode = (code) => OP_REASONS[code] ?? `other:${co
  *   { outcome: "failed_in_ledger" | "rejected_at_submission", result_codes, record? }
  *   { outcome: "unknown" }
  * `record` is the Horizon transaction record (it has `fee_charged`, a decimal string).
+ * `balanceDelta` is how far the account's native balance fell across the submission,
+ * read from the account before and after. Only fees change it in these plans, so it is
+ * the ground truth for whether a fee was charged.
+ *
+ * `tx_failed` does NOT by itself mean the transaction was included in a ledger. One that
+ * failed when applied is included (it has a record and pays its fee); one that failed
+ * validation, such as a signer that is the account's own key, is refused at submission
+ * with the same code, has no record and pays nothing. The record decides, and the
+ * balance must agree with it.
  */
-export function classifyNetwork(submission) {
+export function classifyNetwork(submission, balanceDelta = null) {
   const feeOf = (record) => (record?.fee_charged === undefined ? null : BigInt(record.fee_charged));
-  if (submission.outcome === "accepted") {
-    return { class: "accepted", reason: null, operationIndex: null, feeCharged: feeOf(submission.record) };
-  }
+  const done = (cls, reason, operationIndex, feeCharged) => ({ class: cls, reason, operationIndex, feeCharged, balanceDelta });
+  if (submission.outcome === "accepted") return done("accepted", null, null, feeOf(submission.record));
   const codes = submission.result_codes ?? null;
-  if (!codes) return { class: "other", reason: "no_result_codes", operationIndex: null, feeCharged: null };
+  if (!codes) return done("other", "no_result_codes", null, null);
   if (codes.transaction === "tx_failed") {
-    // By definition a tx_failed transaction was included in a ledger and paid its fee.
     const ops = codes.operations ?? [];
     const index = ops.findIndex((c) => c !== "op_success");
-    return {
-      class: "failed",
-      reason: index === -1 ? "other:no_failing_operation" : reasonFromOperationCode(ops[index]),
-      operationIndex: index === -1 ? null : index,
-      feeCharged: feeOf(submission.record),
-    };
+    const reason = index === -1 ? "other:no_failing_operation" : reasonFromOperationCode(ops[index]);
+    const operationIndex = index === -1 ? null : index;
+    if (submission.record) return done("failed", reason, operationIndex, feeOf(submission.record));
+    // No ledger record: refused at submission. That is only believed if the balance
+    // did not move; if it did, the record is missing for some other reason.
+    if (balanceDelta !== null && balanceDelta !== 0n) return done("other", "fee_charged_but_no_record", operationIndex, null);
+    return done("rejected", reason, operationIndex, 0n);
   }
-  if (codes.transaction === "tx_insufficient_balance") {
-    return { class: "rejected", reason: "insufficient_balance", operationIndex: null, feeCharged: 0n };
-  }
-  return { class: "other", reason: `other:${codes.transaction}`, operationIndex: null, feeCharged: null };
+  if (codes.transaction === "tx_insufficient_balance") return done("rejected", "insufficient_balance", null, 0n);
+  return done("other", `other:${codes.transaction}`, null, null);
 }
 
 const LIB_CLASS = { accepted: "accepted", failed: "failed", rejected: "rejected" };
@@ -79,6 +85,11 @@ export function compareTransaction(lib, net) {
   }
   if (net.feeCharged === null) {
     return { status: diffs.length === 0 ? "unverified" : "differ", diffs, ...summary };
+  }
+  // The ledger's fee and the balance must tell the same story, or the evidence itself
+  // is in doubt and nothing is counted as a match.
+  if (net.balanceDelta !== null && net.balanceDelta !== undefined && net.balanceDelta !== net.feeCharged) {
+    return { status: "unverified", diffs: [...diffs, "fee_record_vs_balance"], ...summary };
   }
   if (lib.feeCharged !== net.feeCharged) diffs.push("fee_charged");
   return { status: diffs.length === 0 ? "match" : "differ", diffs, ...summary };

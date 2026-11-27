@@ -143,15 +143,18 @@ async function submit(transaction) {
     const data = error?.response?.data;
     const codes = data?.extras?.result_codes ?? null;
     if (!codes) return { hash, outcome: "unknown", http_status: error?.response?.status ?? null, result_codes: null, error: String(error?.message ?? error).slice(0, 160) };
-    const inLedger = codes.transaction === "tx_failed";
-    const record = await lookup(hash, inLedger ? 12 : 4);
+    // A transaction that failed when applied may take a few seconds to show, so it is
+    // looked for longer than one that was refused outright. The number of looks made is
+    // recorded as it was.
+    const checks = codes.transaction === "tx_failed" ? 12 : 4;
+    const record = await lookup(hash, checks);
     return {
       hash,
       outcome: record ? "failed_in_ledger" : "rejected_at_submission",
       http_status: error.response.status,
       result_codes: codes,
       record,
-      absence_checks: record ? 0 : 4,
+      absence_checks: record ? 0 : checks,
     };
   }
 }
@@ -267,8 +270,12 @@ for (const spec of selected) {
       }
       const planned = builder.setTimeout(60).build();
       planned.sign(account);
+      const balanceBefore = accountFromHorizon(current, baseReserve).balance;
       const submission = await submit(planned);
-      const net = classifyNetwork(submission);
+      // How far the balance really fell: the ground truth for whether a fee was charged.
+      await sleep(1500);
+      const balanceAfter = accountFromHorizon(await loadAccount(account.publicKey()), baseReserve).balance;
+      const net = classifyNetwork(submission, balanceBefore - balanceAfter);
       const lib = prediction.transactions[i];
       const comparison = lib ? compareTransaction(lib, net) : { status: "no_prediction", diffs: [] };
       const specWant = spec.spec?.[i];

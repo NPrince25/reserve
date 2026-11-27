@@ -15,8 +15,8 @@ import {
 
 describe("classifying what the network did", () => {
   it("an accepted transaction, with the fee Horizon charged", () => {
-    const net = classifyNetwork({ outcome: "accepted", record: { fee_charged: "100" } });
-    assert.deepEqual(net, { class: "accepted", reason: null, operationIndex: null, feeCharged: 100n });
+    const net = classifyNetwork({ outcome: "accepted", record: { fee_charged: "100" } }, 100n);
+    assert.deepEqual(net, { class: "accepted", reason: null, operationIndex: null, feeCharged: 100n, balanceDelta: 100n });
   });
 
   it("a failed transaction is in a ledger and names the failing operation (FX-10b, FX-11b)", () => {
@@ -25,7 +25,7 @@ describe("classifying what the network did", () => {
       result_codes: { transaction: "tx_failed", operations: ["op_low_reserve"] },
       record: { fee_charged: "100" },
     });
-    assert.deepEqual(one, { class: "failed", reason: "low_reserve", operationIndex: 0, feeCharged: 100n });
+    assert.deepEqual(one, { class: "failed", reason: "low_reserve", operationIndex: 0, feeCharged: 100n, balanceDelta: null });
     const two = classifyNetwork({
       outcome: "failed_in_ledger",
       result_codes: { transaction: "tx_failed", operations: ["op_low_reserve", "op_success"] },
@@ -41,14 +41,34 @@ describe("classifying what the network did", () => {
     assert.equal(third.operationIndex, 2);
   });
 
-  it("tx_failed counts as failed even when the record has not appeared yet", () => {
-    const net = classifyNetwork({
-      outcome: "rejected_at_submission",
-      result_codes: { transaction: "tx_failed", operations: ["op_too_many_signers"] },
-    });
+  it("tx_failed with no ledger record is a refusal at submission that charges nothing (own key, 2026-11-27)", () => {
+    // Seen on Testnet: adding or removing the account's own key returned tx_failed and
+    // op_bad_signer, had no ledger record, and left the balance unchanged.
+    const net = classifyNetwork(
+      { outcome: "rejected_at_submission", result_codes: { transaction: "tx_failed", operations: ["op_bad_signer"] }, record: null },
+      0n,
+    );
+    assert.deepEqual(net, { class: "rejected", reason: "bad_signer", operationIndex: 0, feeCharged: 0n, balanceDelta: 0n });
+  });
+
+  it("tx_failed with no record but a balance that fell is not believed to be a refusal", () => {
+    const net = classifyNetwork(
+      { outcome: "rejected_at_submission", result_codes: { transaction: "tx_failed", operations: ["op_low_reserve"] }, record: null },
+      100n,
+    );
+    assert.equal(net.class, "other");
+    assert.equal(net.reason, "fee_charged_but_no_record");
+    assert.equal(net.feeCharged, null);
+  });
+
+  it("tx_failed with a record is failed in a ledger, whatever the balance says", () => {
+    const net = classifyNetwork(
+      { outcome: "failed_in_ledger", result_codes: { transaction: "tx_failed", operations: ["op_too_many_signers"] }, record: { fee_charged: "100" } },
+      100n,
+    );
     assert.equal(net.class, "failed");
     assert.equal(net.reason, "too_many_signers");
-    assert.equal(net.feeCharged, null);
+    assert.equal(net.feeCharged, 100n);
   });
 
   it("tx_insufficient_balance is a rejection that charges nothing (FX-14)", () => {
@@ -56,7 +76,7 @@ describe("classifying what the network did", () => {
       outcome: "rejected_at_submission",
       result_codes: { transaction: "tx_insufficient_balance" },
     });
-    assert.deepEqual(net, { class: "rejected", reason: "insufficient_balance", operationIndex: null, feeCharged: 0n });
+    assert.deepEqual(net, { class: "rejected", reason: "insufficient_balance", operationIndex: null, feeCharged: 0n, balanceDelta: null });
   });
 
   it("anything else is reported as it is, not forced into a known class", () => {
@@ -101,6 +121,22 @@ describe("comparing the library with the network", () => {
   it("unknown from the library is an observation, not a match", () => {
     const r = compareTransaction({ outcome: "unknown", fee: 99n, feeCharged: 0n }, { class: "other", reason: "other:tx_insufficient_fee", operationIndex: null, feeCharged: null });
     assert.equal(r.status, "observed");
+  });
+
+  it("the library predicting a failure that the network refused at submission is a difference in outcome", () => {
+    const lib = { outcome: "failed", reason: "bad_signer", operationIndex: 0, fee: 100n, feeCharged: 100n };
+    const net = { class: "rejected", reason: "bad_signer", operationIndex: 0, feeCharged: 0n, balanceDelta: 0n };
+    const result = compareTransaction(lib, net);
+    assert.equal(result.status, "differ");
+    assert.deepEqual(result.diffs, ["outcome", "fee_charged"]);
+  });
+
+  it("a ledger fee that disagrees with the balance is unverified, never a match", () => {
+    const lib = { outcome: "accepted", fee: 100n, feeCharged: 100n };
+    const net = { class: "accepted", reason: null, operationIndex: null, feeCharged: 100n, balanceDelta: 99n };
+    const result = compareTransaction(lib, net);
+    assert.equal(result.status, "unverified");
+    assert.ok(result.diffs.includes("fee_record_vs_balance"));
   });
 
   it("a fee that was not seen is unverified, never a match", () => {
