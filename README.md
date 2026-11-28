@@ -52,9 +52,9 @@ called before submitting, by wallets, bots and scripts that build signer changes
 
 That is a proposal, not an established need. No user has been identified, and whether the
 check is worth having is what this project is being used to find out. What it can offer today
-is a narrow model whose predictions have been compared with Testnet in 72 case runs (two
-passes of 31 cases and one of 10, one of which could not be used) and whose differences from
-the network are documented below.
+is a narrow model whose predictions have been compared with Testnet in 73 case runs (two
+passes of 31 cases, one of 10, and a re-run of the one case that could not be used the first
+time) and whose differences from the network are documented below.
 
 ## Scope and limitations
 
@@ -244,7 +244,7 @@ Not every rule has the same level of evidence. This table says which is which.
 |---|---|
 | The reserve, fee and operation-order rules at their boundaries (R10 to R14) | **Observed on Testnet.** SignerReach ran seven cases on 2026-11-23 ([record](https://github.com/signerreach/signerreach/blob/main/docs/evidence/testnet-2026-11-23-reserve-boundaries/README.md)); this library ran 31 cases twice on 2026-11-27 ([run 1](docs/evidence/testnet-2026-11-27/README.md), [run 2](docs/evidence/testnet-2026-11-27-run-2/README.md)) |
 | The 20-signer limit is checked before the reserve | **Observed on Testnet**, one case (`cap-21st-lowbal`), the same result in both runs |
-| The 1000-sub-entry limit is checked before the reserve | **Observed on Testnet**, one case (`sub1000-low`, 2026-11-28). The case meant to repeat it with plenty of balance (`sub1000-rich`) was unusable because of a fault in the tool and is to be run again. This was previously from the stellar-core source only |
+| The 1000-sub-entry limit is checked before the reserve | **Observed on Testnet**, one case with less than a reserve available (`sub1000-low`, 2026-11-28). A second case with plenty of balance (`sub1000-rich`) was unusable the first time because of a fault in the tool, and matched when run again the same day ([re-run](docs/evidence/testnet-2026-11-28-tier3-rerun/README.md)). This was previously from the stellar-core source only |
 | The 1000th sub-entry is allowed; selling liabilities reduce the available balance by their amount; sponsorship moves the minimum by one reserve each way | **Observed on Testnet**, one exact-and-one-short pair of cases for each of the first two, and two pairs for sponsorship, one for each direction ([tier 3](docs/evidence/testnet-2026-11-28-tier3/README.md)) |
 | Which of the 20-signer limit and the 1000-sub-entry limit is checked first | **Source inspection only.** Not tested on any network |
 | Base reserves other than 5,000,000 stroops; sponsorship of more than one entry or of entries other than data entries | **Source inspection only.** Not tested on any network |
@@ -256,7 +256,8 @@ yet been updated to reflect these records.
 
 **What the library's own Testnet runs showed.** Two runs of 31 cases each on 2026-11-27 at
 protocol 30: **25 matched, 5 differed, 1 was an observation only, none unusable, the same in
-both.** One pass of 10 tier-3 cases on 2026-11-28: **9 matched, none differed, 1 unusable.**
+both.** One pass of 10 tier-3 cases on 2026-11-28: **9 matched, none differed, 1 unusable**; the
+unusable case was run again the same day and **matched**.
 In every run each prediction was written before the plan was submitted. In run 2 and in tier 3
 the account's balance also confirmed the fee of every transaction; run 1 did not record it.
 These are repetitions on one network state with no surge pricing, not confirmation across
@@ -314,8 +315,9 @@ To regenerate or re-check the vectors, you need the published binary. See
 [tools/testnet](tools/testnet/README.md) runs the library's predictions against Stellar
 Testnet and records whether the network agrees. Its records so far:
 [run 1](docs/evidence/testnet-2026-11-27/README.md) and, with a corrected tool,
-[run 2](docs/evidence/testnet-2026-11-27-run-2/README.md), both tiers 1 and 2; and
-[tier 3](docs/evidence/testnet-2026-11-28-tier3/README.md).
+[run 2](docs/evidence/testnet-2026-11-27-run-2/README.md), both tiers 1 and 2;
+[tier 3](docs/evidence/testnet-2026-11-28-tier3/README.md); and the
+[re-run of its one unusable case](docs/evidence/testnet-2026-11-28-tier3-rerun/README.md).
 
 ## Status and licence
 

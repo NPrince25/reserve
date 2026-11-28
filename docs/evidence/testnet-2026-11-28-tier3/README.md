@@ -1,5 +1,10 @@
 # The library against Stellar Testnet, tier 3, 2026-11-28 (first pass)
 
+> **The one unusable case, `sub1000-rich`, was run again from the corrected tool, and it
+> matched.** That record is in
+> [`../testnet-2026-11-28-tier3-rerun/`](../testnet-2026-11-28-tier3-rerun/README.md). This
+> note and its files are left as the first pass produced them.
+
 Ten cases for rules that, until now, came from the stellar-core source only: the 1000
 sub-entry limit, selling liabilities and sponsorship. For each, the library predicted the
 plan **from a read of the account**, the prediction was written down **before** anything
