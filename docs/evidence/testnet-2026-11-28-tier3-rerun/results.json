@@ -1,0 +1,171 @@
+{
+  "info": {
+    "started_at": "2026-11-28T05:09:39.641Z",
+    "network_passphrase": "Test SDF Network ; September 2015",
+    "horizon_version": "30.0.1-6f7cff3903be1df4fb980a12910a1313c5d7d8dd",
+    "core_version": "stellar-core 30.0.0 (0e49751aa9ddf892302cca02cea7f3f5d97df9f1)",
+    "protocol_at_start": 30,
+    "first_ledger": 5963786,
+    "base_fee_stroops": "100",
+    "base_reserve_stroops": "5000000",
+    "tool_commit": "582e8eb2d5b49abec51ed429c0a942f4b0464e84",
+    "tool_tree_clean": true,
+    "node": "v24.16.0",
+    "tiers": [
+      3
+    ],
+    "only": [
+      "sub1000-rich"
+    ],
+    "friendbot_status": 200,
+    "finished_at": "2026-11-28T05:11:05.316Z",
+    "last_ledger": 5963804,
+    "protocol_at_end": 30
+  },
+  "summary": {
+    "cases_run": 1,
+    "cases_selected": 1,
+    "match": [
+      "sub1000-rich"
+    ],
+    "differ": [],
+    "observed": [],
+    "unverified": [],
+    "unusable": []
+  },
+  "cases": [
+    {
+      "id": "sub1000-rich",
+      "tier": 3,
+      "what": "1000 sub-entries, plenty of balance: the limit, not the reserve, stops a new signer",
+      "observe_only": false,
+      "target_balance": "5015001000",
+      "spec": [
+        {
+          "outcome": "failed",
+          "reason": "too_many_subentries"
+        }
+      ],
+      "create": {
+        "hash": "d39c72a91c4cf1464d5feaaf7d3ef372416217fd9ac9aea0a2906bfbfc8b2313",
+        "outcome": "accepted",
+        "ledger": 5963789,
+        "result_codes": null,
+        "record": {
+          "ledger": 5963789,
+          "created_at": "2026-11-28T05:09:49Z",
+          "successful": true,
+          "fee_charged": "100",
+          "max_fee": "100",
+          "operation_count": 1
+        }
+      },
+      "setup": {
+        "batches": 10
+      },
+      "account": "GB4ZUYQELNDLUIB3IPOKTJK662V7GQZ3DGU4KWSIW3RBL2HQ4M3274VY",
+      "observed_before": {
+        "accountId": "GB4ZUYQELNDLUIB3IPOKTJK662V7GQZ3DGU4KWSIW3RBL2HQ4M3274VY",
+        "balance": "5015001000",
+        "sellingLiabilities": "0",
+        "subentryCount": 1000,
+        "numSponsoring": 0,
+        "numSponsored": 0,
+        "baseReserve": "5000000",
+        "signers": []
+      },
+      "prediction": {
+        "transactions": [
+          {
+            "index": 0,
+            "id": "add-d",
+            "fee": "100",
+            "feeAssumed": true,
+            "availableBefore": "5001000",
+            "outcome": "failed",
+            "feeCharged": "100",
+            "reason": "too_many_subentries",
+            "shortfall": "0",
+            "operationIndex": 0
+          }
+        ],
+        "account": {
+          "balance": "5015000900",
+          "subentryCount": 1000,
+          "signers": [],
+          "minimumBalance": "5010000000",
+          "available": "5000900"
+        },
+        "complete": true,
+        "allAccepted": false
+      },
+      "transactions": [
+        {
+          "id": "add-d",
+          "bid": null,
+          "submission": {
+            "hash": "4d245350eef4386a9e5178bfe19a96ac27e973550f1282befb4fa1b9963b7435",
+            "outcome": "failed_in_ledger",
+            "http_status": 400,
+            "result_codes": {
+              "transaction": "tx_failed",
+              "operations": [
+                "op_too_many_subentries"
+              ]
+            },
+            "record": {
+              "ledger": 5963803,
+              "created_at": "2026-11-28T05:10:59Z",
+              "successful": false,
+              "fee_charged": "100",
+              "max_fee": "100",
+              "operation_count": 1
+            },
+            "absence_checks": 0
+          },
+          "network": {
+            "class": "failed",
+            "reason": "too_many_subentries",
+            "operationIndex": 0,
+            "feeCharged": "100",
+            "balanceDelta": "100"
+          },
+          "comparison": {
+            "status": "match",
+            "diffs": [],
+            "library": {
+              "outcome": "failed",
+              "reason": "too_many_subentries",
+              "operationIndex": 0,
+              "fee": "100",
+              "feeCharged": "100"
+            },
+            "network": {
+              "class": "failed",
+              "reason": "too_many_subentries",
+              "operationIndex": 0,
+              "feeCharged": "100",
+              "balanceDelta": "100"
+            }
+          },
+          "spec_agrees_with_network": true
+        }
+      ],
+      "observed_after": {
+        "accountId": "GB4ZUYQELNDLUIB3IPOKTJK662V7GQZ3DGU4KWSIW3RBL2HQ4M3274VY",
+        "balance": "5015000900",
+        "sellingLiabilities": "0",
+        "subentryCount": 1000,
+        "numSponsoring": 0,
+        "numSponsored": 0,
+        "baseReserve": "5000000",
+        "signers": []
+      },
+      "state": {
+        "status": "match",
+        "diffs": []
+      },
+      "status": "match"
+    }
+  ]
+}
