@@ -1,0 +1,1354 @@
+{
+  "info": {
+    "started_at": "2026-11-28T04:41:08.749Z",
+    "network_passphrase": "Test SDF Network ; September 2015",
+    "horizon_version": "30.0.1-6f7cff3903be1df4fb980a12910a1313c5d7d8dd",
+    "core_version": "stellar-core 30.0.0 (0e49751aa9ddf892302cca02cea7f3f5d97df9f1)",
+    "protocol_at_start": 30,
+    "first_ledger": 5963444,
+    "base_fee_stroops": "100",
+    "base_reserve_stroops": "5000000",
+    "tool_commit": "41de839dc6292d3b2215144477044ba146cebaff",
+    "tool_tree_clean": true,
+    "node": "v24.16.0",
+    "tiers": [
+      3
+    ],
+    "only": null,
+    "friendbot_status": 200,
+    "finished_at": "2026-11-28T04:49:59.969Z",
+    "last_ledger": 5963551,
+    "protocol_at_end": 30
+  },
+  "summary": {
+    "cases_run": 10,
+    "cases_selected": 10,
+    "match": [
+      "sub1000-low",
+      "sub999-exact",
+      "sub999-short",
+      "liab-exact",
+      "liab-short",
+      "spons-sponsor-exact",
+      "spons-sponsor-short",
+      "spons-sponsored-exact",
+      "spons-sponsored-short"
+    ],
+    "differ": [],
+    "observed": [],
+    "unverified": [],
+    "unusable": [
+      "sub1000-rich"
+    ]
+  },
+  "cases": [
+    {
+      "id": "sub1000-rich",
+      "tier": 3,
+      "what": "1000 sub-entries, plenty of balance: the limit, not the reserve, stops a new signer",
+      "observe_only": false,
+      "target_balance": "5015001000",
+      "spec": [
+        {
+          "outcome": "failed",
+          "reason": "too_many_subentries"
+        }
+      ],
+      "create": {
+        "hash": "199c6d46310f27fa5d744f6204d950d861329db792f734a1768e6ce9f73ec2ed",
+        "outcome": "accepted",
+        "ledger": 5963447,
+        "result_codes": null,
+        "record": {
+          "ledger": 5963447,
+          "created_at": "2026-11-28T04:41:19Z",
+          "successful": true,
+          "fee_charged": "100",
+          "max_fee": "100",
+          "operation_count": 1
+        }
+      },
+      "setup": {
+        "batches": 10
+      },
+      "account": "GBI3WB2IC46RCK2GT26MOYLJREF6N7RCNK4W35QSNS2CMPNCFJVY2JBS",
+      "observed_before": {
+        "accountId": "GBI3WB2IC46RCK2GT26MOYLJREF6N7RCNK4W35QSNS2CMPNCFJVY2JBS",
+        "balance": "5015001000",
+        "sellingLiabilities": "0",
+        "subentryCount": 1000,
+        "numSponsoring": 0,
+        "numSponsored": 0,
+        "baseReserve": "5000000",
+        "signers": []
+      },
+      "prediction": {
+        "transactions": [
+          {
+            "index": 0,
+            "id": "add-d",
+            "fee": "100",
+            "feeAssumed": true,
+            "availableBefore": "5001000",
+            "outcome": "failed",
+            "feeCharged": "100",
+            "reason": "too_many_subentries",
+            "shortfall": "0",
+            "operationIndex": 0
+          }
+        ],
+        "account": {
+          "balance": "5015000900",
+          "subentryCount": 1000,
+          "signers": [],
+          "minimumBalance": "5010000000",
+          "available": "5000900"
+        },
+        "complete": true,
+        "allAccepted": false
+      },
+      "transactions": [],
+      "status": "unusable",
+      "problem": "fetch failed"
+    },
+    {
+      "id": "sub1000-low",
+      "tier": 3,
+      "what": "1000 sub-entries and less than a reserve available: which error comes first? (source reading only)",
+      "observe_only": false,
+      "target_balance": "5010000100",
+      "spec": [
+        {
+          "outcome": "failed",
+          "reason": "too_many_subentries"
+        }
+      ],
+      "create": {
+        "hash": "f4e7eea823ea8007815711ffca3e5b850ff6aeca837461d225f01c84f658c6b3",
+        "outcome": "accepted",
+        "ledger": 5963475,
+        "result_codes": null,
+        "record": {
+          "ledger": 5963475,
+          "created_at": "2026-11-28T04:43:39Z",
+          "successful": true,
+          "fee_charged": "100",
+          "max_fee": "100",
+          "operation_count": 1
+        }
+      },
+      "setup": {
+        "batches": 10
+      },
+      "account": "GBSNJQ4NJQSTJL4NG4VRFPIWQJBRUMZTXYT4UT3LJOWNUQY3O2SV4U77",
+      "observed_before": {
+        "accountId": "GBSNJQ4NJQSTJL4NG4VRFPIWQJBRUMZTXYT4UT3LJOWNUQY3O2SV4U77",
+        "balance": "5010000100",
+        "sellingLiabilities": "0",
+        "subentryCount": 1000,
+        "numSponsoring": 0,
+        "numSponsored": 0,
+        "baseReserve": "5000000",
+        "signers": []
+      },
+      "prediction": {
+        "transactions": [
+          {
+            "index": 0,
+            "id": "add-d",
+            "fee": "100",
+            "feeAssumed": true,
+            "availableBefore": "100",
+            "outcome": "failed",
+            "feeCharged": "100",
+            "reason": "too_many_subentries",
+            "shortfall": "0",
+            "operationIndex": 0
+          }
+        ],
+        "account": {
+          "balance": "5010000000",
+          "subentryCount": 1000,
+          "signers": [],
+          "minimumBalance": "5010000000",
+          "available": "0"
+        },
+        "complete": true,
+        "allAccepted": false
+      },
+      "transactions": [
+        {
+          "id": "add-d",
+          "bid": null,
+          "submission": {
+            "hash": "fdd818bc4d8049aa0373344e586fa71d50ad4b43dcf2e94ad82b6f3c56d78867",
+            "outcome": "failed_in_ledger",
+            "http_status": 400,
+            "result_codes": {
+              "transaction": "tx_failed",
+              "operations": [
+                "op_too_many_subentries"
+              ]
+            },
+            "record": {
+              "ledger": 5963490,
+              "created_at": "2026-11-28T04:44:54Z",
+              "successful": false,
+              "fee_charged": "100",
+              "max_fee": "100",
+              "operation_count": 1
+            },
+            "absence_checks": 0
+          },
+          "network": {
+            "class": "failed",
+            "reason": "too_many_subentries",
+            "operationIndex": 0,
+            "feeCharged": "100",
+            "balanceDelta": "100"
+          },
+          "comparison": {
+            "status": "match",
+            "diffs": [],
+            "library": {
+              "outcome": "failed",
+              "reason": "too_many_subentries",
+              "operationIndex": 0,
+              "fee": "100",
+              "feeCharged": "100"
+            },
+            "network": {
+              "class": "failed",
+              "reason": "too_many_subentries",
+              "operationIndex": 0,
+              "feeCharged": "100",
+              "balanceDelta": "100"
+            }
+          },
+          "spec_agrees_with_network": true
+        }
+      ],
+      "observed_after": {
+        "accountId": "GBSNJQ4NJQSTJL4NG4VRFPIWQJBRUMZTXYT4UT3LJOWNUQY3O2SV4U77",
+        "balance": "5010000000",
+        "sellingLiabilities": "0",
+        "subentryCount": 1000,
+        "numSponsoring": 0,
+        "numSponsored": 0,
+        "baseReserve": "5000000",
+        "signers": []
+      },
+      "state": {
+        "status": "match",
+        "diffs": []
+      },
+      "status": "match"
+    },
+    {
+      "id": "sub999-exact",
+      "tier": 3,
+      "what": "999 sub-entries, the 1000th at the exact reserve boundary",
+      "observe_only": false,
+      "target_balance": "5010000100",
+      "spec": [
+        {
+          "outcome": "accepted"
+        }
+      ],
+      "create": {
+        "hash": "7a008757396fb7d8b1e1935555d0a1fff6200160f6c9073ece07a8f277396b30",
+        "outcome": "accepted",
+        "ledger": 5963492,
+        "result_codes": null,
+        "record": {
+          "ledger": 5963492,
+          "created_at": "2026-11-28T04:45:04Z",
+          "successful": true,
+          "fee_charged": "100",
+          "max_fee": "100",
+          "operation_count": 1
+        }
+      },
+      "setup": {
+        "batches": 10
+      },
+      "account": "GBG35YT2OTG3IAYQBNNGGJR6RW3EUVPMSCSJFW7N2LVHG7XMPHJISEE6",
+      "observed_before": {
+        "accountId": "GBG35YT2OTG3IAYQBNNGGJR6RW3EUVPMSCSJFW7N2LVHG7XMPHJISEE6",
+        "balance": "5010000100",
+        "sellingLiabilities": "0",
+        "subentryCount": 999,
+        "numSponsoring": 0,
+        "numSponsored": 0,
+        "baseReserve": "5000000",
+        "signers": []
+      },
+      "prediction": {
+        "transactions": [
+          {
+            "index": 0,
+            "id": "add-d",
+            "fee": "100",
+            "feeAssumed": true,
+            "availableBefore": "5000100",
+            "outcome": "accepted",
+            "feeCharged": "100"
+          }
+        ],
+        "account": {
+          "balance": "5010000000",
+          "subentryCount": 1000,
+          "signers": [
+            "GCCIA7V5ULYGCCN3THOUVK4N7XC2ZGWP7CDF7D3NGPVKGHOBLGWI3FDI"
+          ],
+          "minimumBalance": "5010000000",
+          "available": "0"
+        },
+        "complete": true,
+        "allAccepted": true
+      },
+      "transactions": [
+        {
+          "id": "add-d",
+          "bid": null,
+          "submission": {
+            "hash": "d1848e6283289a6e6e255d3895e83acc854a6c5acd45c040db5520553af6e207",
+            "outcome": "accepted",
+            "ledger": 5963505,
+            "result_codes": null,
+            "record": {
+              "ledger": 5963505,
+              "created_at": "2026-11-28T04:46:09Z",
+              "successful": true,
+              "fee_charged": "100",
+              "max_fee": "100",
+              "operation_count": 1
+            }
+          },
+          "network": {
+            "class": "accepted",
+            "reason": null,
+            "operationIndex": null,
+            "feeCharged": "100",
+            "balanceDelta": "100"
+          },
+          "comparison": {
+            "status": "match",
+            "diffs": [],
+            "library": {
+              "outcome": "accepted",
+              "reason": null,
+              "operationIndex": null,
+              "fee": "100",
+              "feeCharged": "100"
+            },
+            "network": {
+              "class": "accepted",
+              "reason": null,
+              "operationIndex": null,
+              "feeCharged": "100",
+              "balanceDelta": "100"
+            }
+          },
+          "spec_agrees_with_network": true
+        }
+      ],
+      "observed_after": {
+        "accountId": "GBG35YT2OTG3IAYQBNNGGJR6RW3EUVPMSCSJFW7N2LVHG7XMPHJISEE6",
+        "balance": "5010000000",
+        "sellingLiabilities": "0",
+        "subentryCount": 1000,
+        "numSponsoring": 0,
+        "numSponsored": 0,
+        "baseReserve": "5000000",
+        "signers": [
+          "GCCIA7V5ULYGCCN3THOUVK4N7XC2ZGWP7CDF7D3NGPVKGHOBLGWI3FDI"
+        ]
+      },
+      "state": {
+        "status": "match",
+        "diffs": []
+      },
+      "status": "match"
+    },
+    {
+      "id": "sub999-short",
+      "tier": 3,
+      "what": "the same, one stroop short",
+      "observe_only": false,
+      "target_balance": "5010000099",
+      "spec": [
+        {
+          "outcome": "failed",
+          "reason": "low_reserve"
+        }
+      ],
+      "create": {
+        "hash": "7a01dedcdf60cd9e5569384ac9632606574dfd5635c7bc8279599d9c73afe43d",
+        "outcome": "accepted",
+        "ledger": 5963507,
+        "result_codes": null,
+        "record": {
+          "ledger": 5963507,
+          "created_at": "2026-11-28T04:46:19Z",
+          "successful": true,
+          "fee_charged": "100",
+          "max_fee": "100",
+          "operation_count": 1
+        }
+      },
+      "setup": {
+        "batches": 10
+      },
+      "account": "GAMWR7XO2BW6FWDFCFQJQXJW6QEP4JXF7VS6YTYL2DRTX4R5RGJHSOOG",
+      "observed_before": {
+        "accountId": "GAMWR7XO2BW6FWDFCFQJQXJW6QEP4JXF7VS6YTYL2DRTX4R5RGJHSOOG",
+        "balance": "5010000099",
+        "sellingLiabilities": "0",
+        "subentryCount": 999,
+        "numSponsoring": 0,
+        "numSponsored": 0,
+        "baseReserve": "5000000",
+        "signers": []
+      },
+      "prediction": {
+        "transactions": [
+          {
+            "index": 0,
+            "id": "add-d",
+            "fee": "100",
+            "feeAssumed": true,
+            "availableBefore": "5000099",
+            "outcome": "failed",
+            "feeCharged": "100",
+            "reason": "low_reserve",
+            "shortfall": "1",
+            "operationIndex": 0
+          }
+        ],
+        "account": {
+          "balance": "5009999999",
+          "subentryCount": 999,
+          "signers": [],
+          "minimumBalance": "5005000000",
+          "available": "4999999"
+        },
+        "complete": true,
+        "allAccepted": false
+      },
+      "transactions": [
+        {
+          "id": "add-d",
+          "bid": null,
+          "submission": {
+            "hash": "fb925ec2a0f44b3853571b61c31624145a05124a31c6b3bab5a1babdbbaef39c",
+            "outcome": "failed_in_ledger",
+            "http_status": 400,
+            "result_codes": {
+              "transaction": "tx_failed",
+              "operations": [
+                "op_low_reserve"
+              ]
+            },
+            "record": {
+              "ledger": 5963520,
+              "created_at": "2026-11-28T04:47:24Z",
+              "successful": false,
+              "fee_charged": "100",
+              "max_fee": "100",
+              "operation_count": 1
+            },
+            "absence_checks": 0
+          },
+          "network": {
+            "class": "failed",
+            "reason": "low_reserve",
+            "operationIndex": 0,
+            "feeCharged": "100",
+            "balanceDelta": "100"
+          },
+          "comparison": {
+            "status": "match",
+            "diffs": [],
+            "library": {
+              "outcome": "failed",
+              "reason": "low_reserve",
+              "operationIndex": 0,
+              "fee": "100",
+              "feeCharged": "100"
+            },
+            "network": {
+              "class": "failed",
+              "reason": "low_reserve",
+              "operationIndex": 0,
+              "feeCharged": "100",
+              "balanceDelta": "100"
+            }
+          },
+          "spec_agrees_with_network": true
+        }
+      ],
+      "observed_after": {
+        "accountId": "GAMWR7XO2BW6FWDFCFQJQXJW6QEP4JXF7VS6YTYL2DRTX4R5RGJHSOOG",
+        "balance": "5009999999",
+        "sellingLiabilities": "0",
+        "subentryCount": 999,
+        "numSponsoring": 0,
+        "numSponsored": 0,
+        "baseReserve": "5000000",
+        "signers": []
+      },
+      "state": {
+        "status": "match",
+        "diffs": []
+      },
+      "status": "match"
+    },
+    {
+      "id": "liab-exact",
+      "tier": 3,
+      "what": "selling liabilities of 1,000,000 stroops are taken out of the available balance: exactly enough",
+      "observe_only": false,
+      "target_balance": "26000100",
+      "spec": [
+        {
+          "outcome": "accepted"
+        }
+      ],
+      "create": {
+        "hash": "e2d8c3d273de3c8674a9309a6c6b333eec38bdba1beb43998c8a4e333dfa976b",
+        "outcome": "accepted",
+        "ledger": 5963522,
+        "result_codes": null,
+        "record": {
+          "ledger": 5963522,
+          "created_at": "2026-11-28T04:47:34Z",
+          "successful": true,
+          "fee_charged": "100",
+          "max_fee": "100",
+          "operation_count": 1
+        }
+      },
+      "setup": {
+        "hash": "2af749673db9faaaa09b6d9c8c7c77e0f231a0e1515a023197655890900726f6",
+        "outcome": "accepted",
+        "ledger": 5963524,
+        "result_codes": null,
+        "record": {
+          "ledger": 5963524,
+          "created_at": "2026-11-28T04:47:44Z",
+          "successful": true,
+          "fee_charged": "200",
+          "max_fee": "200",
+          "operation_count": 2
+        }
+      },
+      "account": "GDMMQMFBNOYFRXYHLSWQWPYP6I27PUODIFSE46YEXKB7I7AFXNQXQIZ5",
+      "observed_before": {
+        "accountId": "GDMMQMFBNOYFRXYHLSWQWPYP6I27PUODIFSE46YEXKB7I7AFXNQXQIZ5",
+        "balance": "26000100",
+        "sellingLiabilities": "1000000",
+        "subentryCount": 2,
+        "numSponsoring": 0,
+        "numSponsored": 0,
+        "baseReserve": "5000000",
+        "signers": []
+      },
+      "prediction": {
+        "transactions": [
+          {
+            "index": 0,
+            "id": "add-d",
+            "fee": "100",
+            "feeAssumed": true,
+            "availableBefore": "5000100",
+            "outcome": "accepted",
+            "feeCharged": "100"
+          }
+        ],
+        "account": {
+          "balance": "26000000",
+          "subentryCount": 3,
+          "signers": [
+            "GB6UDPKISIPP3LSN42R4FTV3F5JLE2HZH6XSL3ICGKBQJJTRRVQEIS4V"
+          ],
+          "minimumBalance": "25000000",
+          "available": "0"
+        },
+        "complete": true,
+        "allAccepted": true
+      },
+      "transactions": [
+        {
+          "id": "add-d",
+          "bid": null,
+          "submission": {
+            "hash": "92bbfbc7a11ffa227408f892edf063257b690d59e83e7208e00e04951944cc2a",
+            "outcome": "accepted",
+            "ledger": 5963525,
+            "result_codes": null,
+            "record": {
+              "ledger": 5963525,
+              "created_at": "2026-11-28T04:47:49Z",
+              "successful": true,
+              "fee_charged": "100",
+              "max_fee": "100",
+              "operation_count": 1
+            }
+          },
+          "network": {
+            "class": "accepted",
+            "reason": null,
+            "operationIndex": null,
+            "feeCharged": "100",
+            "balanceDelta": "100"
+          },
+          "comparison": {
+            "status": "match",
+            "diffs": [],
+            "library": {
+              "outcome": "accepted",
+              "reason": null,
+              "operationIndex": null,
+              "fee": "100",
+              "feeCharged": "100"
+            },
+            "network": {
+              "class": "accepted",
+              "reason": null,
+              "operationIndex": null,
+              "feeCharged": "100",
+              "balanceDelta": "100"
+            }
+          },
+          "spec_agrees_with_network": true
+        }
+      ],
+      "observed_after": {
+        "accountId": "GDMMQMFBNOYFRXYHLSWQWPYP6I27PUODIFSE46YEXKB7I7AFXNQXQIZ5",
+        "balance": "26000000",
+        "sellingLiabilities": "1000000",
+        "subentryCount": 3,
+        "numSponsoring": 0,
+        "numSponsored": 0,
+        "baseReserve": "5000000",
+        "signers": [
+          "GB6UDPKISIPP3LSN42R4FTV3F5JLE2HZH6XSL3ICGKBQJJTRRVQEIS4V"
+        ]
+      },
+      "state": {
+        "status": "match",
+        "diffs": []
+      },
+      "status": "match"
+    },
+    {
+      "id": "liab-short",
+      "tier": 3,
+      "what": "the same, one stroop short",
+      "observe_only": false,
+      "target_balance": "26000099",
+      "spec": [
+        {
+          "outcome": "failed",
+          "reason": "low_reserve"
+        }
+      ],
+      "create": {
+        "hash": "c0fb47ecc79edfc26e343c592ca38474da0befb8f4c891fc1853831a9bb77689",
+        "outcome": "accepted",
+        "ledger": 5963527,
+        "result_codes": null,
+        "record": {
+          "ledger": 5963527,
+          "created_at": "2026-11-28T04:47:59Z",
+          "successful": true,
+          "fee_charged": "100",
+          "max_fee": "100",
+          "operation_count": 1
+        }
+      },
+      "setup": {
+        "hash": "8a845b978f4565aa25471f23e5ba3db8e0904e8bd797345bf05aa96027c6a1b3",
+        "outcome": "accepted",
+        "ledger": 5963529,
+        "result_codes": null,
+        "record": {
+          "ledger": 5963529,
+          "created_at": "2026-11-28T04:48:09Z",
+          "successful": true,
+          "fee_charged": "200",
+          "max_fee": "200",
+          "operation_count": 2
+        }
+      },
+      "account": "GCHAUFKQGDII7QUCDWVSQTCXH7BDBEGOWEN4FTENK4FZS23KU7RGQYJZ",
+      "observed_before": {
+        "accountId": "GCHAUFKQGDII7QUCDWVSQTCXH7BDBEGOWEN4FTENK4FZS23KU7RGQYJZ",
+        "balance": "26000099",
+        "sellingLiabilities": "1000000",
+        "subentryCount": 2,
+        "numSponsoring": 0,
+        "numSponsored": 0,
+        "baseReserve": "5000000",
+        "signers": []
+      },
+      "prediction": {
+        "transactions": [
+          {
+            "index": 0,
+            "id": "add-d",
+            "fee": "100",
+            "feeAssumed": true,
+            "availableBefore": "5000099",
+            "outcome": "failed",
+            "feeCharged": "100",
+            "reason": "low_reserve",
+            "shortfall": "1",
+            "operationIndex": 0
+          }
+        ],
+        "account": {
+          "balance": "25999999",
+          "subentryCount": 2,
+          "signers": [],
+          "minimumBalance": "20000000",
+          "available": "4999999"
+        },
+        "complete": true,
+        "allAccepted": false
+      },
+      "transactions": [
+        {
+          "id": "add-d",
+          "bid": null,
+          "submission": {
+            "hash": "a32d140c5162b7e316d794f287cb03b0a404c5fa2566631d66c9ff69d3fc3eeb",
+            "outcome": "failed_in_ledger",
+            "http_status": 400,
+            "result_codes": {
+              "transaction": "tx_failed",
+              "operations": [
+                "op_low_reserve"
+              ]
+            },
+            "record": {
+              "ledger": 5963530,
+              "created_at": "2026-11-28T04:48:14Z",
+              "successful": false,
+              "fee_charged": "100",
+              "max_fee": "100",
+              "operation_count": 1
+            },
+            "absence_checks": 0
+          },
+          "network": {
+            "class": "failed",
+            "reason": "low_reserve",
+            "operationIndex": 0,
+            "feeCharged": "100",
+            "balanceDelta": "100"
+          },
+          "comparison": {
+            "status": "match",
+            "diffs": [],
+            "library": {
+              "outcome": "failed",
+              "reason": "low_reserve",
+              "operationIndex": 0,
+              "fee": "100",
+              "feeCharged": "100"
+            },
+            "network": {
+              "class": "failed",
+              "reason": "low_reserve",
+              "operationIndex": 0,
+              "feeCharged": "100",
+              "balanceDelta": "100"
+            }
+          },
+          "spec_agrees_with_network": true
+        }
+      ],
+      "observed_after": {
+        "accountId": "GCHAUFKQGDII7QUCDWVSQTCXH7BDBEGOWEN4FTENK4FZS23KU7RGQYJZ",
+        "balance": "25999999",
+        "sellingLiabilities": "1000000",
+        "subentryCount": 2,
+        "numSponsoring": 0,
+        "numSponsored": 0,
+        "baseReserve": "5000000",
+        "signers": []
+      },
+      "state": {
+        "status": "match",
+        "diffs": []
+      },
+      "status": "match"
+    },
+    {
+      "id": "spons-sponsor-exact",
+      "tier": 3,
+      "what": "an account that sponsors another's data entry: its minimum is one reserve higher, exactly enough",
+      "observe_only": false,
+      "target_balance": "20000100",
+      "spec": [
+        {
+          "outcome": "accepted"
+        }
+      ],
+      "create": {
+        "hash": "03a0e26966bfcba0b87a6e799f7540f81e781bca0ca3ec354c9193d83d64f5d9",
+        "outcome": "accepted",
+        "ledger": 5963532,
+        "result_codes": null,
+        "record": {
+          "ledger": 5963532,
+          "created_at": "2026-11-28T04:48:24Z",
+          "successful": true,
+          "fee_charged": "100",
+          "max_fee": "100",
+          "operation_count": 1
+        }
+      },
+      "setup": {
+        "hash": "faca4f48c009030a4b2da1e95bd323957490cb08be9b98b3ef9cec10c6ad4519",
+        "outcome": "accepted",
+        "ledger": 5963534,
+        "result_codes": null,
+        "record": {
+          "ledger": 5963534,
+          "created_at": "2026-11-28T04:48:34Z",
+          "successful": true,
+          "fee_charged": "300",
+          "max_fee": "300",
+          "operation_count": 3
+        }
+      },
+      "account": "GBZXYCXHO7HVMHU5V44ZENTD45B5KY4FZZNSSYHWNU72C5V5MJ55KFBP",
+      "observed_before": {
+        "accountId": "GBZXYCXHO7HVMHU5V44ZENTD45B5KY4FZZNSSYHWNU72C5V5MJ55KFBP",
+        "balance": "20000100",
+        "sellingLiabilities": "0",
+        "subentryCount": 0,
+        "numSponsoring": 1,
+        "numSponsored": 0,
+        "baseReserve": "5000000",
+        "signers": []
+      },
+      "prediction": {
+        "transactions": [
+          {
+            "index": 0,
+            "id": "add-d",
+            "fee": "100",
+            "feeAssumed": true,
+            "availableBefore": "5000100",
+            "outcome": "accepted",
+            "feeCharged": "100"
+          }
+        ],
+        "account": {
+          "balance": "20000000",
+          "subentryCount": 1,
+          "signers": [
+            "GA3IPO2ZXHWM3E7AK56MQ73MZGIH3QO34JEFF4MG3LFBS6G2C2MZGWRL"
+          ],
+          "minimumBalance": "20000000",
+          "available": "0"
+        },
+        "complete": true,
+        "allAccepted": true
+      },
+      "transactions": [
+        {
+          "id": "add-d",
+          "bid": null,
+          "submission": {
+            "hash": "cf81fb522fb249eb0124ac9295e7f89900d1d94bb4a7733c7e165b6711493088",
+            "outcome": "accepted",
+            "ledger": 5963535,
+            "result_codes": null,
+            "record": {
+              "ledger": 5963535,
+              "created_at": "2026-11-28T04:48:39Z",
+              "successful": true,
+              "fee_charged": "100",
+              "max_fee": "100",
+              "operation_count": 1
+            }
+          },
+          "network": {
+            "class": "accepted",
+            "reason": null,
+            "operationIndex": null,
+            "feeCharged": "100",
+            "balanceDelta": "100"
+          },
+          "comparison": {
+            "status": "match",
+            "diffs": [],
+            "library": {
+              "outcome": "accepted",
+              "reason": null,
+              "operationIndex": null,
+              "fee": "100",
+              "feeCharged": "100"
+            },
+            "network": {
+              "class": "accepted",
+              "reason": null,
+              "operationIndex": null,
+              "feeCharged": "100",
+              "balanceDelta": "100"
+            }
+          },
+          "spec_agrees_with_network": true
+        }
+      ],
+      "observed_after": {
+        "accountId": "GBZXYCXHO7HVMHU5V44ZENTD45B5KY4FZZNSSYHWNU72C5V5MJ55KFBP",
+        "balance": "20000000",
+        "sellingLiabilities": "0",
+        "subentryCount": 1,
+        "numSponsoring": 1,
+        "numSponsored": 0,
+        "baseReserve": "5000000",
+        "signers": [
+          "GA3IPO2ZXHWM3E7AK56MQ73MZGIH3QO34JEFF4MG3LFBS6G2C2MZGWRL"
+        ]
+      },
+      "state": {
+        "status": "match",
+        "diffs": []
+      },
+      "status": "match"
+    },
+    {
+      "id": "spons-sponsor-short",
+      "tier": 3,
+      "what": "the same, one stroop short",
+      "observe_only": false,
+      "target_balance": "20000099",
+      "spec": [
+        {
+          "outcome": "failed",
+          "reason": "low_reserve"
+        }
+      ],
+      "create": {
+        "hash": "711c3f157bb40368868915417fcf77dcc04fdc0338e408442773f42ec7d8eb8b",
+        "outcome": "accepted",
+        "ledger": 5963537,
+        "result_codes": null,
+        "record": {
+          "ledger": 5963537,
+          "created_at": "2026-11-28T04:48:49Z",
+          "successful": true,
+          "fee_charged": "100",
+          "max_fee": "100",
+          "operation_count": 1
+        }
+      },
+      "setup": {
+        "hash": "b2dcd169f56199f98b4e77bc32a6741f0f01fe8dd384f3907a64a604c6003061",
+        "outcome": "accepted",
+        "ledger": 5963539,
+        "result_codes": null,
+        "record": {
+          "ledger": 5963539,
+          "created_at": "2026-11-28T04:48:59Z",
+          "successful": true,
+          "fee_charged": "300",
+          "max_fee": "300",
+          "operation_count": 3
+        }
+      },
+      "account": "GCICECMJ67AFTRDXDNOGOGQWRB4C6OZ2UZL2OEWB233LZZIP2YVC6IPX",
+      "observed_before": {
+        "accountId": "GCICECMJ67AFTRDXDNOGOGQWRB4C6OZ2UZL2OEWB233LZZIP2YVC6IPX",
+        "balance": "20000099",
+        "sellingLiabilities": "0",
+        "subentryCount": 0,
+        "numSponsoring": 1,
+        "numSponsored": 0,
+        "baseReserve": "5000000",
+        "signers": []
+      },
+      "prediction": {
+        "transactions": [
+          {
+            "index": 0,
+            "id": "add-d",
+            "fee": "100",
+            "feeAssumed": true,
+            "availableBefore": "5000099",
+            "outcome": "failed",
+            "feeCharged": "100",
+            "reason": "low_reserve",
+            "shortfall": "1",
+            "operationIndex": 0
+          }
+        ],
+        "account": {
+          "balance": "19999999",
+          "subentryCount": 0,
+          "signers": [],
+          "minimumBalance": "15000000",
+          "available": "4999999"
+        },
+        "complete": true,
+        "allAccepted": false
+      },
+      "transactions": [
+        {
+          "id": "add-d",
+          "bid": null,
+          "submission": {
+            "hash": "77f42681339289a315f715c4c7c2eb78e4d5a9ac9812188bd4e830600938bdef",
+            "outcome": "failed_in_ledger",
+            "http_status": 400,
+            "result_codes": {
+              "transaction": "tx_failed",
+              "operations": [
+                "op_low_reserve"
+              ]
+            },
+            "record": {
+              "ledger": 5963540,
+              "created_at": "2026-11-28T04:49:04Z",
+              "successful": false,
+              "fee_charged": "100",
+              "max_fee": "100",
+              "operation_count": 1
+            },
+            "absence_checks": 0
+          },
+          "network": {
+            "class": "failed",
+            "reason": "low_reserve",
+            "operationIndex": 0,
+            "feeCharged": "100",
+            "balanceDelta": "100"
+          },
+          "comparison": {
+            "status": "match",
+            "diffs": [],
+            "library": {
+              "outcome": "failed",
+              "reason": "low_reserve",
+              "operationIndex": 0,
+              "fee": "100",
+              "feeCharged": "100"
+            },
+            "network": {
+              "class": "failed",
+              "reason": "low_reserve",
+              "operationIndex": 0,
+              "feeCharged": "100",
+              "balanceDelta": "100"
+            }
+          },
+          "spec_agrees_with_network": true
+        }
+      ],
+      "observed_after": {
+        "accountId": "GCICECMJ67AFTRDXDNOGOGQWRB4C6OZ2UZL2OEWB233LZZIP2YVC6IPX",
+        "balance": "19999999",
+        "sellingLiabilities": "0",
+        "subentryCount": 0,
+        "numSponsoring": 1,
+        "numSponsored": 0,
+        "baseReserve": "5000000",
+        "signers": []
+      },
+      "state": {
+        "status": "match",
+        "diffs": []
+      },
+      "status": "match"
+    },
+    {
+      "id": "spons-sponsored-exact",
+      "tier": 3,
+      "what": "an account whose data entry is sponsored: its minimum is one reserve lower, exactly enough",
+      "observe_only": false,
+      "target_balance": "15000100",
+      "spec": [
+        {
+          "outcome": "accepted"
+        }
+      ],
+      "create": {
+        "hash": "b86127c0f4f0464fbb9251c7b45855830cc57307f70b90dad9ce41aa2fb75ab9",
+        "outcome": "accepted",
+        "ledger": 5963542,
+        "result_codes": null,
+        "record": {
+          "ledger": 5963542,
+          "created_at": "2026-11-28T04:49:14Z",
+          "successful": true,
+          "fee_charged": "100",
+          "max_fee": "100",
+          "operation_count": 1
+        }
+      },
+      "setup": {
+        "hash": "358c901e9bd2427ed8bc75b9f8fd8d3920e62046986ab86a0e647fc4d0667898",
+        "outcome": "accepted",
+        "ledger": 5963544,
+        "result_codes": null,
+        "record": {
+          "ledger": 5963544,
+          "created_at": "2026-11-28T04:49:24Z",
+          "successful": true,
+          "fee_charged": "300",
+          "max_fee": "300",
+          "operation_count": 3
+        }
+      },
+      "account": "GCC3U7FUQ3WA2KXO6TI63BAMWLBH7ATLWAK7D4WXL5CK3WZXL3A7MIUS",
+      "observed_before": {
+        "accountId": "GCC3U7FUQ3WA2KXO6TI63BAMWLBH7ATLWAK7D4WXL5CK3WZXL3A7MIUS",
+        "balance": "15000100",
+        "sellingLiabilities": "0",
+        "subentryCount": 1,
+        "numSponsoring": 0,
+        "numSponsored": 1,
+        "baseReserve": "5000000",
+        "signers": []
+      },
+      "prediction": {
+        "transactions": [
+          {
+            "index": 0,
+            "id": "add-d",
+            "fee": "100",
+            "feeAssumed": true,
+            "availableBefore": "5000100",
+            "outcome": "accepted",
+            "feeCharged": "100"
+          }
+        ],
+        "account": {
+          "balance": "15000000",
+          "subentryCount": 2,
+          "signers": [
+            "GCKVV7OMRUGYTY6MYKUHUDFAOH22ONB2KLGANFIAMTFL7VN77GJ7MDWE"
+          ],
+          "minimumBalance": "15000000",
+          "available": "0"
+        },
+        "complete": true,
+        "allAccepted": true
+      },
+      "transactions": [
+        {
+          "id": "add-d",
+          "bid": null,
+          "submission": {
+            "hash": "9aea3b5cef0e1aa2af5f3f6d6a054792409b7f7e13f95a742f72f7ea19eb3453",
+            "outcome": "accepted",
+            "ledger": 5963545,
+            "result_codes": null,
+            "record": {
+              "ledger": 5963545,
+              "created_at": "2026-11-28T04:49:29Z",
+              "successful": true,
+              "fee_charged": "100",
+              "max_fee": "100",
+              "operation_count": 1
+            }
+          },
+          "network": {
+            "class": "accepted",
+            "reason": null,
+            "operationIndex": null,
+            "feeCharged": "100",
+            "balanceDelta": "100"
+          },
+          "comparison": {
+            "status": "match",
+            "diffs": [],
+            "library": {
+              "outcome": "accepted",
+              "reason": null,
+              "operationIndex": null,
+              "fee": "100",
+              "feeCharged": "100"
+            },
+            "network": {
+              "class": "accepted",
+              "reason": null,
+              "operationIndex": null,
+              "feeCharged": "100",
+              "balanceDelta": "100"
+            }
+          },
+          "spec_agrees_with_network": true
+        }
+      ],
+      "observed_after": {
+        "accountId": "GCC3U7FUQ3WA2KXO6TI63BAMWLBH7ATLWAK7D4WXL5CK3WZXL3A7MIUS",
+        "balance": "15000000",
+        "sellingLiabilities": "0",
+        "subentryCount": 2,
+        "numSponsoring": 0,
+        "numSponsored": 1,
+        "baseReserve": "5000000",
+        "signers": [
+          "GCKVV7OMRUGYTY6MYKUHUDFAOH22ONB2KLGANFIAMTFL7VN77GJ7MDWE"
+        ]
+      },
+      "state": {
+        "status": "match",
+        "diffs": []
+      },
+      "status": "match"
+    },
+    {
+      "id": "spons-sponsored-short",
+      "tier": 3,
+      "what": "the same, one stroop short",
+      "observe_only": false,
+      "target_balance": "15000099",
+      "spec": [
+        {
+          "outcome": "failed",
+          "reason": "low_reserve"
+        }
+      ],
+      "create": {
+        "hash": "5124fe04536277ea58f31f6b1f5100368508a8cdf4d52623e2201f1de7a6c2ea",
+        "outcome": "accepted",
+        "ledger": 5963547,
+        "result_codes": null,
+        "record": {
+          "ledger": 5963547,
+          "created_at": "2026-11-28T04:49:39Z",
+          "successful": true,
+          "fee_charged": "100",
+          "max_fee": "100",
+          "operation_count": 1
+        }
+      },
+      "setup": {
+        "hash": "36ed3681949a7ea9302fd0817560246b08e00f30bdfa6592c495f2d7e1c74178",
+        "outcome": "accepted",
+        "ledger": 5963549,
+        "result_codes": null,
+        "record": {
+          "ledger": 5963549,
+          "created_at": "2026-11-28T04:49:49Z",
+          "successful": true,
+          "fee_charged": "300",
+          "max_fee": "300",
+          "operation_count": 3
+        }
+      },
+      "account": "GAMC26NUW6NS4VI72EVGCCDCBCQOPQ2AQXIRYEFAHS33VGHOOW74H5PT",
+      "observed_before": {
+        "accountId": "GAMC26NUW6NS4VI72EVGCCDCBCQOPQ2AQXIRYEFAHS33VGHOOW74H5PT",
+        "balance": "15000099",
+        "sellingLiabilities": "0",
+        "subentryCount": 1,
+        "numSponsoring": 0,
+        "numSponsored": 1,
+        "baseReserve": "5000000",
+        "signers": []
+      },
+      "prediction": {
+        "transactions": [
+          {
+            "index": 0,
+            "id": "add-d",
+            "fee": "100",
+            "feeAssumed": true,
+            "availableBefore": "5000099",
+            "outcome": "failed",
+            "feeCharged": "100",
+            "reason": "low_reserve",
+            "shortfall": "1",
+            "operationIndex": 0
+          }
+        ],
+        "account": {
+          "balance": "14999999",
+          "subentryCount": 1,
+          "signers": [],
+          "minimumBalance": "10000000",
+          "available": "4999999"
+        },
+        "complete": true,
+        "allAccepted": false
+      },
+      "transactions": [
+        {
+          "id": "add-d",
+          "bid": null,
+          "submission": {
+            "hash": "f11fada46b8fbe948c2851292599584bbd3f590ab8a9ce80f5cb9488d96bb48c",
+            "outcome": "failed_in_ledger",
+            "http_status": 400,
+            "result_codes": {
+              "transaction": "tx_failed",
+              "operations": [
+                "op_low_reserve"
+              ]
+            },
+            "record": {
+              "ledger": 5963550,
+              "created_at": "2026-11-28T04:49:54Z",
+              "successful": false,
+              "fee_charged": "100",
+              "max_fee": "100",
+              "operation_count": 1
+            },
+            "absence_checks": 0
+          },
+          "network": {
+            "class": "failed",
+            "reason": "low_reserve",
+            "operationIndex": 0,
+            "feeCharged": "100",
+            "balanceDelta": "100"
+          },
+          "comparison": {
+            "status": "match",
+            "diffs": [],
+            "library": {
+              "outcome": "failed",
+              "reason": "low_reserve",
+              "operationIndex": 0,
+              "fee": "100",
+              "feeCharged": "100"
+            },
+            "network": {
+              "class": "failed",
+              "reason": "low_reserve",
+              "operationIndex": 0,
+              "feeCharged": "100",
+              "balanceDelta": "100"
+            }
+          },
+          "spec_agrees_with_network": true
+        }
+      ],
+      "observed_after": {
+        "accountId": "GAMC26NUW6NS4VI72EVGCCDCBCQOPQ2AQXIRYEFAHS33VGHOOW74H5PT",
+        "balance": "14999999",
+        "sellingLiabilities": "0",
+        "subentryCount": 1,
+        "numSponsoring": 0,
+        "numSponsored": 1,
+        "baseReserve": "5000000",
+        "signers": []
+      },
+      "state": {
+        "status": "match",
+        "diffs": []
+      },
+      "status": "match"
+    }
+  ]
+}

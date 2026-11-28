@@ -17,6 +17,7 @@ import { fileURLToPath } from "node:url";
 import { Asset, Horizon, Keypair, Networks, Operation, TransactionBuilder } from "@stellar/stellar-sdk";
 import { checkPlan } from "../../src/index.ts";
 import { stroopsText } from "./amounts.mjs";
+import { withRetries } from "./retry.mjs";
 import { buildCases, keyNames, setupFee, stateOf } from "./cases.mjs";
 import {
   accountFromHorizon,
@@ -96,9 +97,18 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const log = (...parts) => console.error(...parts);
 const hex = (bytes) => Buffer.from(bytes).toString("hex");
 
+// A read that fails for a moment is retried. If it still fails, the answer is "no
+// answer" (status 0) and never an exception: an exception here, after a transaction has
+// been sent, would throw away a result that is already on the ledger (2026-11-28).
 async function getJson(path) {
-  const response = await fetch(`${HORIZON}${path}`, { signal: AbortSignal.timeout(20_000) });
-  return { status: response.status, body: response.status === 200 ? await response.json() : null };
+  try {
+    return await withRetries(async () => {
+      const response = await fetch(`${HORIZON}${path}`, { signal: AbortSignal.timeout(20_000) });
+      return { status: response.status, body: response.status === 200 ? await response.json() : null };
+    });
+  } catch {
+    return { status: 0, body: null };
+  }
 }
 
 async function loadAccount(publicKey, attempts = 25) {
@@ -168,7 +178,9 @@ if (dirty && !flag("--allow-dirty")) {
 }
 
 const root = (await getJson("/")).body;
-const ledgerNow = (await getJson("/ledgers?order=desc&limit=1")).body._embedded.records[0];
+const ledgerBody = (await getJson("/ledgers?order=desc&limit=1")).body;
+if (!root || !ledgerBody) throw new Error("Horizon did not answer; nothing was started");
+const ledgerNow = ledgerBody._embedded.records[0];
 assertTestnetEnvironment({
   passphrase: root.network_passphrase,
   baseFee: BigInt(ledgerNow.base_fee_in_stroops),
@@ -389,10 +401,12 @@ for (const spec of selected) {
   }
 }
 
-const endLedger = (await getJson("/ledgers?order=desc&limit=1")).body._embedded.records[0];
+// The final reading must never stop the results from being saved. If Horizon does not
+// answer, the protocol at the end is recorded as unknown, not guessed.
+const endLedger = (await getJson("/ledgers?order=desc&limit=1")).body?._embedded?.records?.[0] ?? null;
 info.finished_at = new Date().toISOString();
-info.last_ledger = Math.max(lastLedger, endLedger.sequence);
-info.protocol_at_end = endLedger.protocol_version;
+info.last_ledger = Math.max(lastLedger, endLedger?.sequence ?? 0);
+info.protocol_at_end = endLedger?.protocol_version ?? null;
 
 const count = (status) => results.filter((r) => r.status === status).map((r) => r.id);
 const summary = {
