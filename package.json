@@ -1,32 +1,55 @@
 {
   "name": "@signerreach/reserve",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.1.0",
   "description": "Experimental: check whether a Stellar classic account can pay the fee and the reserve for a plan of signer changes, in the order the network applies them.",
   "license": "Apache-2.0",
   "type": "module",
-  "engines": {
-    "node": ">=22.18"
+  "keywords": [
+    "stellar",
+    "signer",
+    "reserve",
+    "fee",
+    "multisig",
+    "typescript"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/signerreach/reserve.git"
   },
+  "bugs": {
+    "url": "https://github.com/signerreach/reserve/issues"
+  },
+  "homepage": "https://github.com/signerreach/reserve#readme",
+  "engines": {
+    "node": ">=22"
+  },
+  "sideEffects": false,
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
-    }
+    },
+    "./package.json": "./package.json"
   },
   "files": [
     "dist",
     "LICENSE",
     "README.md"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "typecheck": "tsc --noEmit",
+    "prebuild": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\"",
     "build": "tsc -p tsconfig.build.json",
     "test": "node --test --test-reporter=spec \"test/**/*.test.ts\"",
     "vectors": "node scripts/generate-vectors.mjs",
-    "vectors:check": "node scripts/generate-vectors.mjs --check"
+    "vectors:check": "node scripts/generate-vectors.mjs --check",
+    "pack:check": "node scripts/pack-check.mjs",
+    "prepublishOnly": "npm run typecheck && npm run build && npm test && npm run pack:check"
   },
   "devDependencies": {
     "@types/node": "24.19.4",
