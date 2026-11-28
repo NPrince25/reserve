@@ -1,15 +1,17 @@
 # reserve
 
 **Experimental companion library to [SignerReach](https://github.com/signerreach/signerreach).
-It is not yet published to npm, and external user demand has not yet been established. The
-project is being evaluated as a lightweight way for TypeScript applications to check reserve
-and fee constraints before submitting supported signer-change transactions.**
+It is published to npm as an experimental `0.x` package so that it can be tried, and external
+user demand has not yet been established. The project is being evaluated as a lightweight way
+for TypeScript applications to check reserve and fee constraints before submitting supported
+signer-change transactions.**
 
 - [The problem](#the-problem)
 - [What this project proposes](#what-this-project-proposes)
 - [Scope and limitations](#scope-and-limitations)
 - [Relationship to SignerReach](#relationship-to-signerreach)
 - [Architecture](#architecture)
+- [Install](#install)
 - [Usage](#usage)
 - [The rules, and how fees are modelled](#the-rules-and-how-fees-are-modelled)
 - [What it does not do](#what-it-does-not-do)
@@ -138,15 +140,31 @@ transaction, a fee outside 1 to 4294967295, or an amount that is not a `bigint`.
 | Agreement vectors | That the library agrees with SignerReach's published binary, on 621 generated cases | `vectors/`, `test/vectors.test.ts` |
 | Bug injection | That the tests would notice a wrong rule: 23 deliberate bugs, all caught | `scripts/mutation-check.mjs` |
 | Testnet tool | That predictions match what the network does, with each prediction written before the plan is submitted | `tools/testnet/`, `docs/evidence/` |
-| CI | The rule tests and agreement vectors on Node 22 and 24, the bug injection, the vectors regenerated from the published Linux binary, and the Testnet tool's unit tests and dry run. The Testnet runs themselves are not run in CI | `.github/workflows/ci.yml` |
+| Package check | That the packed package installs and works: it is unpacked into a scratch project, used from JavaScript and type-checked from TypeScript (including a call that must be refused), and it fails if source, tests or anything unreviewed would be published | `scripts/pack-check.mjs` |
+| CI | The rule tests and agreement vectors on Node 22 and 24, the bug injection, the vectors regenerated from the published Linux binary, the package check on Node 22 and 24, and the Testnet tool's unit tests and dry run. The Testnet runs themselves are not run in CI | `.github/workflows/ci.yml` |
 
 `tools/testnet/compare.mjs` contains a helper that builds an `Account` from a Horizon account
 record. It is part of the Testnet tool, not of the library.
 
+## Install
+
+```
+npm install @signerreach/reserve
+```
+
+It has no dependencies. It is written in TypeScript and shipped compiled, with its type
+declarations, as an ES module (`"type": "module"`), and it needs Node 22 or newer. From
+CommonJS, load it with `await import("@signerreach/reserve")`.
+
+It is a `0.x` release: the API may change between releases. The two differences from the
+network described under [Known differences](#known-differences-from-the-network) are **not
+fixed in 0.1.0**. Read them, and [Scope and limitations](#scope-and-limitations), before
+relying on it.
+
 ## Usage
 
 ```ts
-import { available, checkPlan, minimumBalance, type Account } from "./src/index.ts";
+import { available, checkPlan, minimumBalance, type Account } from "@signerreach/reserve";
 
 const account: Account = {
   accountId: "GA...OWNER",
@@ -175,7 +193,8 @@ const short = checkPlan({ ...account, balance: 20_000_099n }, [
 short.transactions[0];   // { outcome: "failed", reason: "low_reserve", shortfall: 1n, feeCharged: 100n, ... }
 ```
 
-(`examples/basic.ts` is this program; run it with `node examples/basic.ts`.)
+(`examples/basic.ts` is this program, importing from the source tree instead of the package;
+run it from a clone with `node examples/basic.ts`.)
 
 Every amount is a `bigint` number of stroops. There are no floats anywhere, and a `number`
 where an amount is expected is refused.
@@ -306,6 +325,7 @@ npm ci
 npm run typecheck
 npm test              # 26 rule tests + 621 agreement cases
 npm run build
+npm run pack:check    # packs it, installs it in a scratch project, uses it from JS and TS
 node scripts/mutation-check.mjs
 ```
 
@@ -321,5 +341,5 @@ Testnet and records whether the network agrees. Its records so far:
 
 ## Status and licence
 
-Experimental. Version `0.0.0`, `"private": true`: nothing here is published. Unaudited.
+Experimental. Version `0.1.0`, published to npm as `@signerreach/reserve`. Unaudited.
 Apache-2.0. Not affiliated with the Stellar Development Foundation.

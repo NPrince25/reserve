@@ -5,7 +5,8 @@ changes. A wrong "accepted" answer can lead someone to submit a transaction that
 fails and still costs them its fee, so correctness problems are treated as security
 problems here.
 
-It is experimental and unpublished (`"private": true`). No version is supported yet.
+It is experimental and published to npm as a `0.x` package. Only the latest release is
+supported.
 
 ## What to report privately
 
