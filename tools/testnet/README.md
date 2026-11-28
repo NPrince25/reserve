@@ -55,9 +55,17 @@ reserve boundary at other sub-entry counts; fee bids above the minimum (an
 observation); three operations; the account's own key as a signer; weight 0 for a key
 that is not a signer; a rollback across three operations; and the 20-signer limit.
 
-Not here yet: the 1000 sub-entry limit, selling liabilities and sponsorship (tier 3).
+Tier 3 (run with `--tier 3`): rules that were from the stellar-core source only. The
+1000 sub-entry limit, with 1000 and 999 data entries (building them takes ten
+transactions of 100 operations and about 500 Testnet lumens for each account); selling
+liabilities, from a trust line to a throwaway issuer's asset and an offer to sell 0.1
+lumens that cannot match anything; and sponsorship, for the sponsoring account and for
+the sponsored one. The read-back check is strict about every figure a case promises
+(balance, sub-entries, selling liabilities, number sponsoring, number sponsored).
+
 Not covered at all: Mainnet, any base reserve other than 5,000,000 stroops, surge
-pricing, protocols other than 30, and every operation other than a signer change.
+pricing, protocols other than 30, a signer added inside a sponsorship sandwich, and
+every operation other than a signer change.
 
 Testnet is reset from time to time, so the files a run writes are the record. The
 network may not be able to show the transactions later.

@@ -1,4 +1,4 @@
-// The Testnet cases, tiers 1 and 2. Each case is data: how to set the account up,
+// The Testnet cases, tiers 1, 2 and 3. Each case is data: how to set the account up,
 // the exact balance it must reach, the plan, and (where the SignerReach
 // specification says what should happen) the expected result, typed by hand.
 //
@@ -9,7 +9,8 @@
 // Keys are names. "A" is the account under test. Every other name is a fresh
 // key made for the case; only its public key is ever used.
 //
-// Tier 3 (1000 sub-entries, selling liabilities, sponsorship) is not here yet.
+// Tiers 1 and 2 are signer changes. Tier 3 rests on state that is built with other
+// operations first (data entries, an offer, a sponsorship); see `setup` and `state`.
 
 const names = (n) => Array.from({ length: n }, (_, i) => `S${i + 1}`);
 const add = (key, weight = 1) => ({ key, weight });
@@ -98,6 +99,46 @@ export function buildCases(base = 5_000_000n, fee = 100n) {
   push({ id: "cap-20-swap", tier: 2, what: "20 signers: remove one, then add one, in a single transaction",
     signers: names(20), target: min(20) + 2n * fee, plan: [tx("swap", [remove("S1"), add("D")])], spec: [accepted] });
 
+  // ---- Tier 3: rules that were from the stellar-core source only. Each case's setup
+  // builds the state with ordinary operations; `state` is what the account must look
+  // like when read back, or the case is unusable. `setup.kind` says how.
+  const add3 = (id, what, setup, state, target, expected) =>
+    push({ id, tier: 3, what, signers: [], setup, state: { selling: 0n, sponsoring: 0, sponsored: 0, ...state },
+      target, plan: [tx("add-d", [add("D")])], spec: [expected] });
+
+  // The 1000 sub-entry limit, with 1000 or 999 data entries (a data entry is a sub-entry).
+  add3("sub1000-rich", "1000 sub-entries, plenty of balance: the limit, not the reserve, stops a new signer",
+    { kind: "data", count: 1000 }, { subentries: 1000 }, min(1000) + base + 10n * fee,
+    { outcome: "failed", reason: "too_many_subentries" });
+  add3("sub1000-low", "1000 sub-entries and less than a reserve available: which error comes first? (source reading only)",
+    { kind: "data", count: 1000 }, { subentries: 1000 }, min(1000) + fee,
+    { outcome: "failed", reason: "too_many_subentries" });
+  add3("sub999-exact", "999 sub-entries, the 1000th at the exact reserve boundary",
+    { kind: "data", count: 999 }, { subentries: 999 }, min(999) + base + fee, accepted);
+  add3("sub999-short", "the same, one stroop short",
+    { kind: "data", count: 999 }, { subentries: 999 }, min(999) + base + fee - 1n, lowReserve);
+
+  // Selling liabilities: a trust line (1 sub-entry) and an offer to sell 0.1 XLM (1 sub-entry
+  // and 1,000,000 stroops of selling liabilities) take that much of the available balance.
+  const liabilities = 1_000_000n;
+  add3("liab-exact", "selling liabilities of 1,000,000 stroops are taken out of the available balance: exactly enough",
+    { kind: "liabilities", amount: liabilities }, { subentries: 2, selling: liabilities },
+    min(2) + liabilities + base + fee, accepted);
+  add3("liab-short", "the same, one stroop short",
+    { kind: "liabilities", amount: liabilities }, { subentries: 2, selling: liabilities },
+    min(2) + liabilities + base + fee - 1n, lowReserve);
+
+  // Sponsorship: an account that sponsors one entry for another has a minimum balance one
+  // reserve higher; the account whose entry is sponsored has one reserve lower.
+  add3("spons-sponsor-exact", "an account that sponsors another's data entry: its minimum is one reserve higher, exactly enough",
+    { kind: "sponsor" }, { subentries: 0, sponsoring: 1 }, min(0) + base + base + fee, accepted);
+  add3("spons-sponsor-short", "the same, one stroop short",
+    { kind: "sponsor" }, { subentries: 0, sponsoring: 1 }, min(0) + base + base + fee - 1n, lowReserve);
+  add3("spons-sponsored-exact", "an account whose data entry is sponsored: its minimum is one reserve lower, exactly enough",
+    { kind: "sponsored" }, { subentries: 1, sponsored: 1 }, min(1) - base + base + fee, accepted);
+  add3("spons-sponsored-short", "the same, one stroop short",
+    { kind: "sponsored" }, { subentries: 1, sponsored: 1 }, min(1) - base + base + fee - 1n, lowReserve);
+
   return cases;
 }
 
@@ -107,4 +148,18 @@ export function keyNames(spec) {
   for (const t of spec.plan) for (const op of t.ops) used.add(op.key);
   used.delete("A");
   return [...used];
+}
+
+/** What the account must look like when read back after setup. */
+export function stateOf(spec) {
+  return spec.state ?? { subentries: spec.signers.length, selling: 0n, sponsoring: 0, sponsored: 0 };
+}
+
+/** The stroops of fees the account under test itself pays during setup. */
+export function setupFee(spec, fee = 100n) {
+  if (spec.setup) {
+    const ops = { data: spec.setup.count, liabilities: 2, sponsor: 3, sponsored: 0 }[spec.setup.kind];
+    return fee * BigInt(ops);
+  }
+  return fee * BigInt(spec.signers.length);
 }

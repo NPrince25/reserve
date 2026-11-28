@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { checkPlan } from "../../src/index.ts";
 import { toLibraryPlan } from "./compare.mjs";
-import { buildCases, keyNames } from "./cases.mjs";
+import { buildCases, keyNames, setupFee, stateOf } from "./cases.mjs";
 
 const BASE = 5_000_000n;
 const cases = buildCases(BASE, 100n);
@@ -11,33 +11,57 @@ const cases = buildCases(BASE, 100n);
 const keyOf = (name) => (name === "A" ? "ACCOUNT" : `KEY-${name}`);
 
 function syntheticAccount(spec) {
+  const state = stateOf(spec);
   return {
     accountId: "ACCOUNT",
     balance: spec.target,
-    sellingLiabilities: 0n,
-    subentryCount: spec.signers.length,
-    numSponsoring: 0,
-    numSponsored: 0,
+    sellingLiabilities: state.selling,
+    subentryCount: state.subentries,
+    numSponsoring: state.sponsoring,
+    numSponsored: state.sponsored,
     baseReserve: BASE,
     signers: spec.signers.map(keyOf),
   };
 }
 
 describe("the case table", () => {
-  it("has the cases of tiers 1 and 2, with unique ids", () => {
+  it("has the cases of tiers 1, 2 and 3, with unique ids", () => {
     assert.equal(new Set(cases.map((c) => c.id)).size, cases.length);
     assert.equal(cases.filter((c) => c.tier === 1).length, 26);
     assert.equal(cases.filter((c) => c.tier === 2).length, 5);
+    assert.equal(cases.filter((c) => c.tier === 3).length, 10);
   });
 
-  it("can be set up: every target covers the minimum balance of its setup, and starting balances are valid", () => {
+  it("can be set up: every target covers the minimum balance of its final state, and starting balances are valid", () => {
     for (const c of cases) {
-      const minimum = BigInt(2 + c.signers.length) * BASE;
+      const s = stateOf(c);
+      const minimum = BigInt(2 + s.subentries + s.sponsoring - s.sponsored) * BASE + s.selling;
       assert.ok(c.target >= minimum, `${c.id}: target ${c.target} is below its minimum balance ${minimum}`);
-      const starting = c.target + 100n * BigInt(c.signers.length);
-      assert.ok(starting >= 10_000_000n, `${c.id}: createAccount needs at least 1 XLM`);
+      assert.ok(c.target + setupFee(c) >= 10_000_000n, `${c.id}: createAccount needs at least 1 XLM`);
       assert.ok(c.signers.length <= 20, `${c.id}: more than 20 signers`);
+      assert.ok(s.subentries >= c.signers.length, `${c.id}: fewer sub-entries than signers`);
     }
+  });
+
+  it("tier 3 setups say how they reach the state they promise", () => {
+    for (const c of cases.filter((x) => x.tier === 3)) {
+      const s = stateOf(c);
+      const kind = c.setup.kind;
+      if (kind === "data") assert.equal(s.subentries, c.setup.count, c.id);
+      if (kind === "liabilities") {
+        assert.equal(s.subentries, 2, c.id); // a trust line and an offer
+        assert.equal(s.selling, c.setup.amount, c.id);
+      }
+      if (kind === "sponsor") assert.deepEqual([s.subentries, s.sponsoring, s.sponsored], [0, 1, 0], c.id);
+      if (kind === "sponsored") assert.deepEqual([s.subentries, s.sponsoring, s.sponsored], [1, 0, 1], c.id);
+    }
+  });
+
+  it("the sponsored account pays no setup fee, because the sponsor's transaction does", () => {
+    assert.equal(setupFee(cases.find((c) => c.id === "spons-sponsored-exact")), 0n);
+    assert.equal(setupFee(cases.find((c) => c.id === "spons-sponsor-exact")), 300n);
+    assert.equal(setupFee(cases.find((c) => c.id === "liab-exact")), 200n);
+    assert.equal(setupFee(cases.find((c) => c.id === "sub999-exact")), 99_900n);
   });
 
   it("every explicit bid divides evenly across its operations (the SDK takes a fee per operation)", () => {

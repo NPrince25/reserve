@@ -14,10 +14,10 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Horizon, Keypair, Networks, Operation, TransactionBuilder } from "@stellar/stellar-sdk";
+import { Asset, Horizon, Keypair, Networks, Operation, TransactionBuilder } from "@stellar/stellar-sdk";
 import { checkPlan } from "../../src/index.ts";
 import { stroopsText } from "./amounts.mjs";
-import { buildCases, keyNames } from "./cases.mjs";
+import { buildCases, keyNames, setupFee, stateOf } from "./cases.mjs";
 import {
   accountFromHorizon,
   assertTestnetEnvironment,
@@ -67,13 +67,14 @@ function specAgreesWithLibrary(spec, result) {
 if (flag("--dry-run")) {
   let disagreements = 0;
   for (const spec of selected) {
+    const state = stateOf(spec);
     const account = {
       accountId: "ACCOUNT",
       balance: spec.target,
-      sellingLiabilities: 0n,
-      subentryCount: spec.signers.length,
-      numSponsoring: 0,
-      numSponsored: 0,
+      sellingLiabilities: state.selling,
+      subentryCount: state.subentries,
+      numSponsoring: state.sponsoring,
+      numSponsored: state.sponsored,
       baseReserve: BASE,
       signers: spec.signers.map((n) => `KEY-${n}`),
     };
@@ -204,6 +205,90 @@ log("friendbot", friendbot.status);
 if (friendbot.status !== 200) throw new Error("friendbot did not fund the funder");
 const baseReserve = BigInt(ledgerNow.base_reserve_in_stroops);
 
+// ------------------------------------------------------------------ setup helpers
+// Each case reaches its state with ordinary operations. Thresholds stay 0, so an
+// account's own key authorizes everything. A setup transaction that is not accepted
+// makes the case unusable.
+
+async function fundAccount(destination, startingBalance) {
+  const funderAccount = await loadAccount(funder.publicKey());
+  const create = new TransactionBuilder(funderAccount, { fee: "100", networkPassphrase: Networks.TESTNET })
+    .addOperation(Operation.createAccount({ destination, startingBalance: stroopsText(startingBalance) }))
+    .setTimeout(60)
+    .build();
+  create.sign(funder);
+  const submission = await submit(create);
+  if (submission.outcome !== "accepted") throw new Error("an account was not created");
+  await sleep(1500);
+  return submission;
+}
+
+/** Builds, signs and submits one setup transaction from `source`; throws unless accepted. */
+async function sendSetup(source, signers, addOperations) {
+  const current = await loadAccount(source.publicKey());
+  const builder = new TransactionBuilder(current, { fee: "100", networkPassphrase: Networks.TESTNET });
+  addOperations(builder);
+  const built = builder.setTimeout(60).build();
+  for (const signer of signers) built.sign(signer);
+  const submission = await submit(built);
+  if (submission.outcome !== "accepted") throw new Error(`a setup transaction was not accepted: ${JSON.stringify(submission.result_codes)}`);
+  await sleep(1500);
+  return submission;
+}
+
+async function runSetup(spec, account, keyOf) {
+  const setup = spec.setup;
+  if (!setup) {
+    if (spec.signers.length === 0) return null;
+    return sendSetup(account, [account], (b) => {
+      for (const name of spec.signers) b.addOperation(Operation.setOptions({ signer: { ed25519PublicKey: keyOf(name), weight: 1 } }));
+    });
+  }
+  if (setup.kind === "data") {
+    // A data entry is a sub-entry. At most 100 operations go in a transaction.
+    for (let start = 0; start < setup.count; start += 100) {
+      const end = Math.min(start + 100, setup.count);
+      await sendSetup(account, [account], (b) => {
+        for (let i = start; i < end; i++) b.addOperation(Operation.manageData({ name: `e${i}`, value: Buffer.from("1") }));
+      });
+      log(`   data entries: ${end} of ${setup.count}`);
+    }
+    return { batches: Math.ceil(setup.count / 100) };
+  }
+  if (setup.kind === "liabilities") {
+    // A trust line to an asset of a throwaway issuer, and an offer to sell native lumens
+    // for it. The offer cannot match anything, so it stays open and its amount becomes
+    // the account's native selling liabilities.
+    const issuer = Keypair.random();
+    await fundAccount(issuer.publicKey(), 50_000_000n);
+    const asset = new Asset("TST", issuer.publicKey());
+    return sendSetup(account, [account], (b) => {
+      b.addOperation(Operation.changeTrust({ asset }));
+      b.addOperation(Operation.manageSellOffer({ selling: Asset.native(), buying: asset, amount: stroopsText(setup.amount), price: "1", offerId: "0" }));
+    });
+  }
+  // Sponsorship: one account sponsors a data entry of another, inside a sandwich of
+  // begin/end operations that both accounts sign.
+  const other = Keypair.random();
+  if (setup.kind === "sponsor") {
+    await fundAccount(other.publicKey(), 50_000_000n); // the sponsored account
+    return sendSetup(account, [account, other], (b) => {
+      b.addOperation(Operation.beginSponsoringFutureReserves({ sponsoredId: other.publicKey() }));
+      b.addOperation(Operation.manageData({ name: "s", value: Buffer.from("1"), source: other.publicKey() }));
+      b.addOperation(Operation.endSponsoringFutureReserves({ source: other.publicKey() }));
+    });
+  }
+  if (setup.kind === "sponsored") {
+    await fundAccount(other.publicKey(), 300_000_000n); // the sponsor, who pays the fee
+    return sendSetup(other, [other, account], (b) => {
+      b.addOperation(Operation.beginSponsoringFutureReserves({ sponsoredId: account.publicKey() }));
+      b.addOperation(Operation.manageData({ name: "s", value: Buffer.from("1"), source: account.publicKey() }));
+      b.addOperation(Operation.endSponsoringFutureReserves({ source: account.publicKey() }));
+    });
+  }
+  throw new Error(`unknown setup kind ${setup.kind}`);
+}
+
 const results = [];
 let lastLedger = ledgerNow.sequence;
 let consecutiveProblems = 0;
@@ -217,39 +302,22 @@ for (const spec of selected) {
     const account = keys.A;
     const keyOf = (name) => keys[name].publicKey();
 
-    // 1. Create the account with the target balance plus the fee of its setup.
-    const setupFee = FEE * BigInt(spec.signers.length);
-    const funderAccount = await loadAccount(funder.publicKey());
-    const create = new TransactionBuilder(funderAccount, { fee: "100", networkPassphrase: Networks.TESTNET })
-      .addOperation(Operation.createAccount({ destination: account.publicKey(), startingBalance: stroopsText(spec.target + setupFee) }))
-      .setTimeout(60)
-      .build();
-    create.sign(funder);
-    result.create = await submit(create);
-    if (result.create.outcome !== "accepted") throw new Error("the account was not created");
-    await sleep(1500);
+    // 1. Create the account with the target balance plus the fees of the setup it pays itself.
+    result.create = await fundAccount(account.publicKey(), spec.target + setupFee(spec, FEE));
 
-    // 2. Setup: add the signers the case needs, in one transaction. Thresholds stay 0,
-    //    so the account's own key alone authorizes everything.
-    if (spec.signers.length > 0) {
-      const current = await loadAccount(account.publicKey());
-      const setup = new TransactionBuilder(current, { fee: "100", networkPassphrase: Networks.TESTNET });
-      for (const name of spec.signers) {
-        setup.addOperation(Operation.setOptions({ signer: { ed25519PublicKey: keyOf(name), weight: 1 } }));
-      }
-      const setupTx = setup.setTimeout(60).build();
-      setupTx.sign(account);
-      result.setup = await submit(setupTx);
-      if (result.setup.outcome !== "accepted") throw new Error("setup failed");
-      await sleep(1500);
-    }
+    // 2. Setup: bring the account to the state the case needs.
+    result.setup = await runSetup(spec, account, keyOf);
 
     // 3. Read the account back. The library's Account is built from this read, the
-    //    way a user's code would build it, and the exact state must have been reached.
+    //    way a user's code would build it, and every figure the case promises must be
+    //    exactly right, or the case says nothing.
     const before = await loadAccount(account.publicKey());
     const libAccount = accountFromHorizon(before, baseReserve);
-    if (libAccount.balance !== spec.target || libAccount.subentryCount !== spec.signers.length) {
-      throw new Error(`the account did not reach its exact state (balance ${libAccount.balance}, sub-entries ${libAccount.subentryCount})`);
+    const want = stateOf(spec);
+    const got = { subentries: libAccount.subentryCount, selling: libAccount.sellingLiabilities, sponsoring: libAccount.numSponsoring, sponsored: libAccount.numSponsored };
+    if (libAccount.balance !== spec.target || libAccount.signers.length !== spec.signers.length ||
+        got.subentries !== want.subentries || got.selling !== want.selling || got.sponsoring !== want.sponsoring || got.sponsored !== want.sponsored) {
+      throw new Error(`the account did not reach its exact state (balance ${libAccount.balance}, sub-entries ${got.subentries}, selling ${got.selling}, sponsoring ${got.sponsoring}, sponsored ${got.sponsored})`);
     }
     result.account = account.publicKey();
     result.observed_before = jsonSafe(libAccount);
