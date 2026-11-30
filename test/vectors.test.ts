@@ -4,7 +4,7 @@ import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { checkPlan, type Account, type Transaction, type TransactionResult } from "../src/index.ts";
 
-// vectors/oracle.json was produced by running the published SignerReach v0.1.2
+// vectors/oracle.json was produced by running the published SignerReach v0.1.3
 // binary on each input (scripts/generate-vectors.mjs). This test makes the
 // library agree with that binary on every field the binary reports.
 // It checks consistency between two implementations of the same rules. It is
@@ -33,10 +33,13 @@ interface VectorCase {
     verdict: "SAFE WITHIN SCOPE" | "UNSAFE" | "INCONCLUSIVE";
     codes: string[];
     first_fee_issue_transaction?: number;
+    /** Transactions after an undecided one, which the binary lists without figures. */
+    not_evaluated?: number;
     transactions?: {
-      result: "accepted" | "failed_to_apply" | "rejected";
-      fee: string;
-      fee_assumed: boolean;
+      result: "accepted" | "failed_to_apply" | "rejected" | "undecided";
+      /** Null for a transaction refused for naming the account's own key: the report has no fee for it. */
+      fee: string | null;
+      fee_assumed: boolean | null;
       available_before: string;
       codes: string[];
     }[];
@@ -80,15 +83,19 @@ function asBinary(r: TransactionResult): { result: string; codes: string[] } {
     case "accepted":
       return { result: "accepted", codes: [] };
     case "rejected":
-      return { result: "rejected", codes: ["SR-RESERVE-01"] };
+      return {
+        result: "rejected",
+        codes: [r.reason === "own_key_as_signer" ? "SR-APPLY-01" : "SR-RESERVE-01"],
+      };
     case "failed":
       return { result: "failed_to_apply", codes: [r.reason === "low_reserve" ? "SR-RESERVE-01" : "SR-APPLY-01"] };
     case "unknown":
-      throw new Error("unknown has no counterpart in a report that evaluated the plan");
+      if (r.reason === "fee_charge_changes_outcome") return { result: "undecided", codes: ["SR-STATE-01"] };
+      throw new Error("a fee below the minimum has no counterpart in a report that evaluated the plan");
   }
 }
 
-describe("agreement with the published SignerReach v0.1.2 binary", () => {
+describe("agreement with the published SignerReach v0.1.3 binary", () => {
   it("has the expected file and enough cases", () => {
     assert.equal(file.schema, "reserve.vectors/1");
     assert.ok(file.cases.length >= 600, `only ${file.cases.length} cases`);
@@ -99,7 +106,7 @@ describe("agreement with the published SignerReach v0.1.2 binary", () => {
       const result = checkPlan(accountOf(c), transactionsOf(c));
       const want = c.expected;
 
-      if (want.verdict === "INCONCLUSIVE") {
+      if (want.first_fee_issue_transaction !== undefined) {
         // The binary rejects the whole input. The library evaluates up to the
         // transaction with the low fee and stops there.
         assert.equal(result.complete, false);
@@ -110,19 +117,23 @@ describe("agreement with the published SignerReach v0.1.2 binary", () => {
         return;
       }
 
-      assert.equal(result.complete, true);
-      // The verdict follows from the transaction results.
+      // The verdict follows from the transaction results. The binary reports
+      // INCONCLUSIVE here only for an undecided transaction (R13), where it stops.
+      assert.equal(result.complete, want.verdict !== "INCONCLUSIVE");
       assert.equal(result.allAccepted, want.verdict === "SAFE WITHIN SCOPE");
 
       const wantTx = want.transactions as NonNullable<typeof want.transactions>;
       assert.equal(result.transactions.length, wantTx.length);
+      assert.equal(result.transactions.length + (want.not_evaluated ?? 0), c.input.transactions.length);
       result.transactions.forEach((got, i) => {
         const w = wantTx[i] as (typeof wantTx)[number];
         const mapped = asBinary(got);
         assert.equal(mapped.result, w.result, `transaction ${i}: result`);
         assert.deepEqual(mapped.codes, w.codes, `transaction ${i}: codes`);
-        assert.equal(String(got.fee), w.fee, `transaction ${i}: fee`);
-        assert.equal(got.feeAssumed, w.fee_assumed, `transaction ${i}: fee assumed`);
+        if (w.fee !== null) {
+          assert.equal(String(got.fee), w.fee, `transaction ${i}: fee`);
+          assert.equal(got.feeAssumed, w.fee_assumed, `transaction ${i}: fee assumed`);
+        }
         assert.equal(String(got.availableBefore), w.available_before, `transaction ${i}: available before`);
       });
 

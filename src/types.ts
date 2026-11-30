@@ -41,19 +41,26 @@ export interface Transaction {
 }
 
 /** Why an operation cannot be applied (the transaction then fails but keeps its fee). */
-export type FailureReason =
-  | "bad_signer"
-  | "too_many_signers"
-  | "too_many_subentries"
-  | "low_reserve";
+export type FailureReason = "too_many_signers" | "too_many_subentries" | "low_reserve";
+
+/** Why a transaction is refused before it is applied, so that no fee is charged. */
+export type RejectionReason = "insufficient_balance" | "own_key_as_signer";
 
 interface TransactionResultBase {
   readonly index: number;
   readonly id: string | undefined;
-  /** The fee that was used: the given one, or the assumed one. */
+  /**
+   * The fee that was used: the given one, or the assumed one. This is the whole
+   * bid. The network checks the whole bid against the available balance but may
+   * charge less, down to 100 stroops for each operation (R13); every balance in
+   * the result assumes the whole bid is charged.
+   */
   readonly fee: Stroops;
   readonly feeAssumed: boolean;
-  /** `balance - minimumBalance - sellingLiabilities` before the transaction. May be negative. */
+  /**
+   * `balance - minimumBalance - sellingLiabilities` before the transaction,
+   * with every earlier fee charged in full. May be negative.
+   */
   readonly availableBefore: Stroops;
 }
 
@@ -78,26 +85,63 @@ export interface FailedResult extends TransactionResultBase {
 }
 
 /**
- * Refused before it is applied (`tx_insufficient_balance`): the fee is more
- * than the available balance. Nothing is charged and nothing changes.
+ * Refused before it is applied, and nothing is charged:
+ * - `insufficient_balance` (`tx_insufficient_balance`): the whole bid is more
+ *   than the available balance.
+ * - `own_key_as_signer` (`op_bad_signer`): an operation names the account's own
+ *   key as a signer. The network refuses it while validating the operation, at
+ *   submission, so it never enters a ledger (R15). `shortfall` is 0n.
  */
 export interface RejectedResult extends TransactionResultBase {
   readonly outcome: "rejected";
   readonly feeCharged: 0n;
-  readonly reason: "insufficient_balance";
-  /** `fee - availableBefore`. */
+  readonly reason: RejectionReason;
+  /** For `insufficient_balance`: `fee - availableBefore`. Otherwise 0n. */
   readonly shortfall: Stroops;
+  /** For `own_key_as_signer`: the index of the first operation that names the key. */
+  readonly operationIndex?: number;
 }
 
+/** What would happen to one transaction at one possible fee charge. */
+export type ChargeOutcome =
+  | { readonly outcome: "accepted" }
+  | {
+      readonly outcome: "rejected";
+      readonly reason: RejectionReason;
+      readonly operationIndex?: number;
+    }
+  | {
+      readonly outcome: "failed";
+      readonly reason: FailureReason;
+      readonly operationIndex: number;
+    };
+
 /**
- * The library does not claim to know. Only one case: a fee below 100 stroops
- * for each operation, because the network's minimum fee is a setting that can
- * change. Evaluation stops here; later transactions are not evaluated.
+ * The library does not claim to know. Evaluation stops here; later transactions
+ * are not evaluated. Two cases:
+ *
+ * - `fee_below_assumed_minimum`: a fee below 100 stroops for each operation,
+ *   because the network's minimum fee is a setting that can change.
+ * - `fee_charge_changes_outcome` (R13): the network checks the whole bid but
+ *   charges the lower of the bid and its effective fee, anywhere from 100
+ *   stroops for each operation up to the whole bid. The transaction comes out
+ *   differently at the two ends, so which it is depends on the charge.
+ *   `atLowestCharge` and `atWholeBid` say what each end gives.
  */
-export interface UnknownResult extends TransactionResultBase {
+export type UnknownResult = FeeBelowMinimumResult | FeeChargeResult;
+
+export interface FeeBelowMinimumResult extends TransactionResultBase {
   readonly outcome: "unknown";
   readonly reason: "fee_below_assumed_minimum";
   readonly feeCharged: 0n;
+}
+
+export interface FeeChargeResult extends TransactionResultBase {
+  readonly outcome: "unknown";
+  readonly reason: "fee_charge_changes_outcome";
+  readonly feeCharged: 0n;
+  readonly atLowestCharge: ChargeOutcome;
+  readonly atWholeBid: ChargeOutcome;
 }
 
 export type TransactionResult =
@@ -108,6 +152,7 @@ export type TransactionResult =
 
 /** The account after the transactions that were evaluated. */
 export interface AccountAfter {
+  /** With every fee charged in full (the whole bid). */
   readonly balance: Stroops;
   readonly subentryCount: number;
   readonly signers: readonly string[];

@@ -1,4 +1,4 @@
-// Builds vectors/oracle.json by running the PUBLISHED SignerReach v0.1.2 binary
+// Builds vectors/oracle.json by running the PUBLISHED SignerReach v0.1.3 binary
 // on many accounts and plans, and recording what it reports. The library's tests
 // then have to agree with it field by field.
 //
@@ -18,8 +18,8 @@ import { encodeAddress } from "./strkey.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = join(ROOT, "vectors", "oracle.json");
-const EXPECTED_VERSION = "0.1.2";
-const RELEASE_COMMIT = "9d78409e5d49ca8cd7c974728ff1f8ecb59a5642";
+const EXPECTED_VERSION = "0.1.3";
+const RELEASE_COMMIT = "20ae47564d3a415c48186999cccbbc70084fed9d";
 const SEED = 20261127;
 const RANDOM_CASES = 600;
 const POOL = 32; // key 0 is the account itself
@@ -27,9 +27,9 @@ const POOL = 32; // key 0 is the account itself
 function binaryPath() {
   if (process.env.SIGNERREACH_BIN) return process.env.SIGNERREACH_BIN;
   const candidates = [
-    join(ROOT, ".oracle", "signerreach-v0.1.2-x86_64-pc-windows-msvc", "signerreach.exe"),
-    join(ROOT, ".oracle", "signerreach-v0.1.2-x86_64-unknown-linux-gnu", "signerreach"),
-    join(ROOT, ".oracle", "signerreach-v0.1.2-aarch64-apple-darwin", "signerreach"),
+    join(ROOT, ".oracle", "signerreach-v0.1.3-x86_64-pc-windows-msvc", "signerreach.exe"),
+    join(ROOT, ".oracle", "signerreach-v0.1.3-x86_64-unknown-linux-gnu", "signerreach"),
+    join(ROOT, ".oracle", "signerreach-v0.1.3-aarch64-apple-darwin", "signerreach"),
   ];
   const found = candidates.find((p) => existsSync(p));
   if (!found) throw new Error("no oracle binary found; set SIGNERREACH_BIN (see vectors/README.md)");
@@ -126,7 +126,7 @@ function runOracle(bin, c, dir) {
 
 function expectedFrom(report) {
   const codes = [...new Set((report.diagnostics ?? []).map((d) => d.code))].sort();
-  if (report.verdict === "INCONCLUSIVE") {
+  if (report.verdict === "INCONCLUSIVE" && (report.transactions ?? []).length === 0) {
     // The binary rejects the whole input and evaluates nothing. The only issue
     // these vectors can produce is a fee below the assumed minimum.
     const issues = report.input_issues ?? [];
@@ -143,10 +143,14 @@ function expectedFrom(report) {
   return {
     verdict: report.verdict,
     codes,
-    transactions: report.transactions.map((t) => ({
+    // After an undecided transaction the binary lists the rest as "not_evaluated".
+    // They carry no figures, so they are counted, not listed.
+    not_evaluated: report.transactions.filter((t) => t.result === "not_evaluated").length,
+    transactions: report.transactions.filter((t) => t.result !== "not_evaluated").map((t) => ({
       result: t.result,
-      fee: String(t.fee.stroops),
-      fee_assumed: t.fee.assumed,
+      // A transaction refused for naming the account's own key has no fee in the report.
+      fee: t.fee === undefined ? null : String(t.fee.stroops),
+      fee_assumed: t.fee === undefined ? null : t.fee.assumed,
       available_before: String(t.reserve_before.available),
       codes: [...t.codes].sort(),
     })),
@@ -203,6 +207,23 @@ const hand = [
   { id: "balance-below-minimum", account: acct({ balance: 14_000_000 }), txs: [{ ops: [{ k: 1, w: 2 }] }] },
   { id: "weight-255-and-0", account: acct({ balance: 25_000_300 }), txs: [{ ops: [{ k: 2, w: 255 }, { k: 1, w: 0 }] }] },
   { id: "zero-balance-zero-fee-room", account: acct({ balance: 15_000_000 }), txs: [{ ops: [{ k: 1, w: 2 }] }] },
+  // v0.1.3 (R13 range, R15 own key). The balances sit on the boundaries to the stroop.
+  { id: "fx-18-own-key-costs-nothing", account: acct({ balance: 15_000_100 }), txs: [{ ops: [add(0)] }, { ops: [{ k: 1, w: 2 }] }] },
+  { id: "own-key-after-failed-op-in-same-tx", account: acct({ balance: 15_000_300 }), txs: [{ fee: 200, ops: [add(2), add(0)] }] },
+  { id: "own-key-unaffordable-first", account: acct({ balance: 15_000_099 }), txs: [{ ops: [add(0)] }] },
+  { id: "fx-19-bid-decides-next-tx", account: acct({ balance: 15_000_250 }), txs: [{ fee: 200, ops: [{ k: 1, w: 2 }] }, { ops: [{ k: 1, w: 3 }] }] },
+  { id: "bid-200-then-100-at-300", account: acct({ balance: 15_000_300 }), txs: [{ fee: 200, ops: [{ k: 1, w: 2 }] }, { ops: [{ k: 1, w: 3 }] }] },
+  { id: "bid-200-then-100-at-150", account: acct({ balance: 15_000_150 }), txs: [{ fee: 200, ops: [{ k: 1, w: 2 }] }, { ops: [{ k: 1, w: 3 }] }] },
+  { id: "fx-20-bid-1000-undecided", account: acct({ balance: 20_000_500 }), txs: [{ fee: 1000, ops: [add(2)] }] },
+  { id: "bid-1000-at-20000099", account: acct({ balance: 20_000_099 }), txs: [{ fee: 1000, ops: [add(2)] }] },
+  { id: "bid-1000-at-20000100", account: acct({ balance: 20_000_100 }), txs: [{ fee: 1000, ops: [add(2)] }] },
+  { id: "bid-1000-at-20000999", account: acct({ balance: 20_000_999 }), txs: [{ fee: 1000, ops: [add(2)] }] },
+  { id: "fx-21-bid-1000-exact", account: acct({ balance: 20_001_000 }), txs: [{ fee: 1000, ops: [add(2)] }] },
+  { id: "bid-1000-reweight-affordable", account: acct({ balance: 15_001_000 }), txs: [{ fee: 1000, ops: [{ k: 1, w: 2 }] }] },
+  { id: "bid-1000-reweight-unaffordable", account: acct({ balance: 15_000_999 }), txs: [{ fee: 1000, ops: [{ k: 1, w: 2 }] }] },
+  { id: "ends-fail-at-different-operations", account: acct({ balance: 20_000_500 }), txs: [{ fee: 1000, ops: [add(2), add(3)] }] },
+  { id: "bid-at-minimum-is-unchanged", account: acct({ balance: 20_000_100 }), txs: [{ fee: 100, ops: [add(2)] }] },
+  { id: "two-ops-bid-300-minimum-200", account: acct({ balance: 20_000_200 }), txs: [{ fee: 300, ops: [add(2), { k: 1, w: 0 }] }] },
 ];
 
 // ---- seeded random cases ---------------------------------------------------------

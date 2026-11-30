@@ -11,6 +11,7 @@ import {
 } from "./account.ts";
 import type {
   Account,
+  ChargeOutcome,
   FailureReason,
   PlanResult,
   SignerOperation,
@@ -44,15 +45,15 @@ function validateTransaction(tx: Transaction, position: number): void {
   }
 }
 
+/** What the operations change, apart from the balance (the balance is tracked per fee charge). */
 interface State {
-  balance: Stroops;
   subentryCount: number;
   signers: Set<string>;
 }
 
-function snapshot(account: Account, state: State) {
+function snapshot(account: Account, balance: Stroops, state: State) {
   return {
-    balance: state.balance,
+    balance,
     sellingLiabilities: account.sellingLiabilities,
     subentryCount: state.subentryCount,
     numSponsoring: account.numSponsoring,
@@ -63,14 +64,16 @@ function snapshot(account: Account, state: State) {
 
 /**
  * Applies one operation to `state` or says why it cannot be applied (R10, R11).
- * The caller discards `state` when this returns a reason.
+ * `balance` is the balance after the fee. The caller discards `state` when this
+ * returns a reason. The account's own key is not handled here: it is refused
+ * before the fee is charged (R15).
  */
 function applyOperation(
   account: Account,
+  balance: Stroops,
   state: State,
   op: SignerOperation,
 ): { reason: FailureReason; shortfall: Stroops } | undefined {
-  if (op.key === account.accountId) return { reason: "bad_signer", shortfall: 0n };
   const present = state.signers.has(op.key);
   if (op.weight === 0) {
     // R10: weight 0 removes a signer; for a key that is not a signer it changes nothing.
@@ -89,7 +92,7 @@ function applyOperation(
   if (state.subentryCount >= SUB_ENTRY_LIMIT) {
     return { reason: "too_many_subentries", shortfall: 0n };
   }
-  const room = available(snapshot(account, state));
+  const room = available(snapshot(account, balance, state));
   if (room < account.baseReserve) {
     return { reason: "low_reserve", shortfall: account.baseReserve - room };
   }
@@ -98,13 +101,72 @@ function applyOperation(
   return undefined;
 }
 
+/** What one transaction does when `charged` of its bid is taken as the fee. */
+type Attempt =
+  | { kind: "unaffordable"; shortfall: Stroops }
+  | { kind: "own_key"; operationIndex: number }
+  | { kind: "failed"; reason: FailureReason; shortfall: Stroops; operationIndex: number }
+  | { kind: "accepted"; after: State };
+
+/**
+ * One transaction against `balance`, in the order the network does it
+ * (R13, R15, R12): the whole bid must be affordable; an own-key operation is
+ * refused with no fee; then `charged` is taken and the operations apply.
+ */
+function attempt(
+  account: Account,
+  balance: Stroops,
+  state: State,
+  tx: Transaction,
+  bid: Stroops,
+  charged: Stroops,
+): Attempt {
+  const room = available(snapshot(account, balance, state));
+  if (room < bid) return { kind: "unaffordable", shortfall: bid - room };
+  const own = tx.operations.findIndex((op) => op.key === account.accountId);
+  if (own !== -1) return { kind: "own_key", operationIndex: own };
+
+  const afterFee = balance - charged;
+  const working: State = { subentryCount: state.subentryCount, signers: new Set(state.signers) };
+  for (const [operationIndex, op] of tx.operations.entries()) {
+    const problem = applyOperation(account, afterFee, working, op);
+    if (problem) return { kind: "failed", ...problem, operationIndex };
+  }
+  return { kind: "accepted", after: working };
+}
+
+/** The part of an attempt that the two ends of the fee range are compared on. */
+function outcomeOf(a: Attempt): ChargeOutcome {
+  switch (a.kind) {
+    case "accepted":
+      return { outcome: "accepted" };
+    case "unaffordable":
+      return { outcome: "rejected", reason: "insufficient_balance" };
+    case "own_key":
+      return { outcome: "rejected", reason: "own_key_as_signer", operationIndex: a.operationIndex };
+    case "failed":
+      return { outcome: "failed", reason: a.reason, operationIndex: a.operationIndex };
+  }
+}
+
+function sameOutcome(a: ChargeOutcome, b: ChargeOutcome): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
 /**
  * Evaluates a plan of signer changes against an account's balance, one
  * transaction after another, in the order the network applies them.
  *
- * What it models (rules R10 to R14 of the SignerReach specification):
- * - R13: before a transaction is applied, `available >= fee` must hold, else it
- *   is rejected and nothing is charged.
+ * What it models (rules R10 to R15 of the SignerReach specification, v0.1.3):
+ * - R13: before a transaction is applied, `available >= fee` must hold, where
+ *   `fee` is the whole bid, else it is rejected and nothing is charged. The
+ *   network then charges the lower of the bid and its effective fee, anywhere
+ *   from 100 stroops for each operation to the whole bid, so each transaction is
+ *   worked out at both ends. If they give the same outcome, that is the result;
+ *   if not, the result is `unknown` (`fee_charge_changes_outcome`) and
+ *   evaluation stops. Balances in the result assume the whole bid is charged.
+ * - R15: an operation that names the account's own key is refused at submission,
+ *   after the fee is found affordable and before any fee is charged.
  * - R12: a transaction that passes and then fails in an operation is included in
  *   a ledger and keeps its fee; none of its operations take effect.
  * - R11, R10: adding a new signer needs one base reserve of available balance;
@@ -113,18 +175,22 @@ function applyOperation(
  *
  * What it does not model: signatures and thresholds (it assumes the plan is
  * authorized), any operation other than a signer change, fee bumps,
- * preconditions, and sponsorship operations. The network's minimum fee is not
- * known to it: a fee below 100 stroops for each operation gives `unknown`.
+ * preconditions, sponsorship operations, and surge pricing (never observed). The
+ * network's minimum fee is not known to it: a fee below 100 stroops for each
+ * operation gives `unknown` (`fee_below_assumed_minimum`).
  */
 export function checkPlan(account: Account, transactions: readonly Transaction[]): PlanResult {
   validateAccount(account);
   transactions.forEach((tx, i) => validateTransaction(tx, i));
 
   const state: State = {
-    balance: account.balance,
     subentryCount: account.subentryCount,
     signers: new Set(account.signers),
   };
+  // The balance is tracked twice: with the whole of each bid charged, and with
+  // only the lowest charge taken. They differ only when a bid is above the minimum.
+  let balanceAtBid = account.balance;
+  let balanceAtLowest = account.balance;
   const results: TransactionResult[] = [];
   let complete = true;
 
@@ -132,7 +198,7 @@ export function checkPlan(account: Account, transactions: readonly Transaction[]
     const assumedMinimum = ASSUMED_FEE_PER_OPERATION * BigInt(tx.operations.length);
     const feeAssumed = tx.fee === undefined;
     const fee = tx.fee ?? assumedMinimum;
-    const availableBefore = available(snapshot(account, state));
+    const availableBefore = available(snapshot(account, balanceAtBid, state));
     const base = { index, id: tx.id, fee, feeAssumed, availableBefore };
 
     if (fee < assumedMinimum) {
@@ -140,47 +206,75 @@ export function checkPlan(account: Account, transactions: readonly Transaction[]
       complete = false;
       break;
     }
-    // R13: checked before the transaction is applied; nothing is charged on failure.
-    if (availableBefore < fee) {
+    // R13: the network charges between the lowest charge and the whole bid.
+    const lowest = assumedMinimum;
+    const atBid = attempt(account, balanceAtBid, state, tx, fee, fee);
+    const atLowest = attempt(account, balanceAtLowest, state, tx, fee, lowest);
+    const bidOutcome = outcomeOf(atBid);
+    const lowestOutcome = outcomeOf(atLowest);
+    if (!sameOutcome(bidOutcome, lowestOutcome)) {
       results.push({
         ...base,
-        outcome: "rejected",
-        reason: "insufficient_balance",
+        outcome: "unknown",
+        reason: "fee_charge_changes_outcome",
         feeCharged: 0n,
-        shortfall: fee - availableBefore,
+        atLowestCharge: lowestOutcome,
+        atWholeBid: bidOutcome,
       });
-      continue;
+      complete = false;
+      break;
     }
-    // The fee is charged first, so the operations see the balance after it (R13).
-    state.balance -= fee;
-    const working: State = {
-      balance: state.balance,
-      subentryCount: state.subentryCount,
-      signers: new Set(state.signers),
-    };
-    let failure: { reason: FailureReason; shortfall: Stroops; operationIndex: number } | undefined;
-    for (const [operationIndex, op] of tx.operations.entries()) {
-      const problem = applyOperation(account, working, op);
-      if (problem) {
-        failure = { ...problem, operationIndex };
+
+    switch (atBid.kind) {
+      case "unaffordable":
+        // Refused before it is applied; nothing is charged.
+        results.push({
+          ...base,
+          outcome: "rejected",
+          reason: "insufficient_balance",
+          feeCharged: 0n,
+          shortfall: atBid.shortfall,
+        });
         break;
-      }
-    }
-    if (failure) {
-      // R12: included in a ledger, keeps its fee, no operation takes effect.
-      results.push({ ...base, outcome: "failed", feeCharged: fee, ...failure });
-    } else {
-      state.subentryCount = working.subentryCount;
-      state.signers = working.signers;
-      results.push({ ...base, outcome: "accepted", feeCharged: fee });
+      case "own_key":
+        // R15: refused at submission, so no fee is charged either.
+        results.push({
+          ...base,
+          outcome: "rejected",
+          reason: "own_key_as_signer",
+          feeCharged: 0n,
+          shortfall: 0n,
+          operationIndex: atBid.operationIndex,
+        });
+        break;
+      case "failed":
+        // R12: included in a ledger, keeps its fee, no operation takes effect.
+        balanceAtBid -= fee;
+        balanceAtLowest -= lowest;
+        results.push({
+          ...base,
+          outcome: "failed",
+          feeCharged: fee,
+          reason: atBid.reason,
+          shortfall: atBid.shortfall,
+          operationIndex: atBid.operationIndex,
+        });
+        break;
+      case "accepted":
+        balanceAtBid -= fee;
+        balanceAtLowest -= lowest;
+        state.subentryCount = atBid.after.subentryCount;
+        state.signers = atBid.after.signers;
+        results.push({ ...base, outcome: "accepted", feeCharged: fee });
+        break;
     }
   }
 
-  const final = snapshot(account, state);
+  const final = snapshot(account, balanceAtBid, state);
   return {
     transactions: results,
     account: {
-      balance: state.balance,
+      balance: balanceAtBid,
       subentryCount: state.subentryCount,
       signers: [...state.signers],
       minimumBalance: minimumBalance(final),

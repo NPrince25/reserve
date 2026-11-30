@@ -56,9 +56,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      # The v0.1.2 Linux archive, as published and as listed in its release notes.
-      ARCHIVE: signerreach-v0.1.2-x86_64-unknown-linux-gnu.tar.gz
-      ARCHIVE_SHA256: 87a1ed67a7dae6c261014365b679620381673f53d45d7ee40259666026b34925
+      # The v0.1.3 Linux archive, as published and as listed in its release notes.
+      ARCHIVE: signerreach-v0.1.3-x86_64-unknown-linux-gnu.tar.gz
+      ARCHIVE_SHA256: 4c06b702b2eeb42d88f4d781931aebd8f6a3d6bf32a33119059fa0be9de394ed
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -71,7 +71,7 @@ jobs:
           set -euo pipefail
           mkdir -p .oracle
           curl --fail --silent --show-error --location \
-            "https://github.com/signerreach/signerreach/releases/download/v0.1.2/${ARCHIVE}" \
+            "https://github.com/signerreach/signerreach/releases/download/v0.1.3/${ARCHIVE}" \
             --output ".oracle/${ARCHIVE}"
           echo "${ARCHIVE_SHA256}  .oracle/${ARCHIVE}" | sha256sum --check -
           tar -xzf ".oracle/${ARCHIVE}" -C .oracle

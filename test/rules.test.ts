@@ -98,13 +98,53 @@ describe("adding a signer (R11)", () => {
     assert.equal(t.reason, "too_many_signers");
   });
 
-  it("naming the account's own key fails, even to remove it", () => {
+});
+
+describe("the account's own key (R15)", () => {
+  it("is refused at submission, even to remove it, and costs nothing", () => {
     for (const weight of [0, 1]) {
       const r = checkPlan(account(), [{ operations: [{ key: "A", weight }] }]);
       const t = r.transactions[0];
-      assert.ok(t?.outcome === "failed");
-      assert.equal(t.reason, "bad_signer");
+      assert.ok(t?.outcome === "rejected");
+      assert.equal(t.reason, "own_key_as_signer");
+      assert.equal(t.operationIndex, 0);
+      assert.equal(t.feeCharged, 0n);
+      assert.equal(r.account.balance, 20_000_100n);
+      assert.equal(r.allAccepted, false);
     }
+  });
+
+  it("FX-18: the next transaction sees the balance without a fee taken", () => {
+    // At 15,000,100 the account can pay one fee of 100 and no more. If the own-key
+    // transaction had kept its fee, the second would be rejected.
+    const r = checkPlan(account({ balance: 15_000_100n }), [
+      { id: "own-key", operations: [{ key: "A", weight: 1 }] },
+      { id: "reweight", operations: [{ key: "B", weight: 2 }] },
+    ]);
+    assert.equal(r.transactions[0]?.outcome, "rejected");
+    assert.equal(r.transactions[1]?.outcome, "accepted");
+    assert.equal(r.transactions[1]?.availableBefore, 100n);
+    assert.equal(r.account.balance, 15_000_000n);
+  });
+
+  it("is refused wherever it stands in the transaction, before any operation is tried", () => {
+    // Operation 0 would fail for want of a reserve, but the transaction never gets that far.
+    const r = checkPlan(account({ balance: 20_000_199n }), [
+      { fee: 200n, operations: [{ key: "D", weight: 1 }, { key: "A", weight: 0 }] },
+    ]);
+    const t = r.transactions[0];
+    assert.ok(t?.outcome === "rejected");
+    assert.equal(t.reason, "own_key_as_signer");
+    assert.equal(t.operationIndex, 1);
+    assert.equal(r.account.balance, 20_000_199n);
+  });
+
+  it("is checked after the fee: an unaffordable bid is reported as the fee, not the key", () => {
+    const r = checkPlan(account({ balance: 15_000_099n }), [{ operations: [{ key: "A", weight: 1 }] }]);
+    const t = r.transactions[0];
+    assert.ok(t?.outcome === "rejected");
+    assert.equal(t.reason, "insufficient_balance");
+    assert.equal(t.shortfall, 1n);
   });
 });
 
@@ -182,6 +222,136 @@ describe("the fee (R12, R13)", () => {
     assert.equal(r.complete, false);
     assert.equal(r.allAccepted, false);
     assert.equal(r.account.balance, 20_000_100n);
+  });
+});
+
+describe("the fee is a range (R13)", () => {
+  const reweight = (fee?: bigint, key = "B", weight = 2): Transaction => ({
+    ...(fee === undefined ? {} : { fee }),
+    operations: [{ key, weight }],
+  });
+
+  it("FX-19: a bid that decides whether the next transaction can pay is undecided", () => {
+    // 15,000,250 leaves 250 available. The first bid is 200: the whole bid leaves 50 and
+    // the lowest charge (100) leaves 150. The second transaction pays 100, which 150 can
+    // cover and 50 cannot.
+    const r = checkPlan(account({ balance: 15_000_250n }), [
+      { id: "bid-200", fee: 200n, operations: [{ key: "B", weight: 2 }] },
+      { id: "next", operations: [{ key: "B", weight: 3 }] },
+    ]);
+    assert.equal(r.transactions[0]?.outcome, "accepted");
+    const t = r.transactions[1];
+    assert.ok(t?.outcome === "unknown" && t.reason === "fee_charge_changes_outcome");
+    assert.deepEqual(t.atWholeBid, { outcome: "rejected", reason: "insufficient_balance" });
+    assert.deepEqual(t.atLowestCharge, { outcome: "accepted" });
+    assert.equal(t.availableBefore, 50n);
+    assert.equal(r.complete, false);
+    assert.equal(r.allAccepted, false);
+    // The balance shown is the one with the whole bid charged.
+    assert.equal(r.account.balance, 15_000_050n);
+  });
+
+  it("the same plan is decided when both ends agree", () => {
+    for (const balance of [15_000_300n, 15_000_150n]) {
+      // 300: accepted at both ends (whole bid leaves 100, lowest leaves 200).
+      // 150: tx 1 is itself rejected at both ends (150 < 200) and nothing is charged.
+      const r = checkPlan(account({ balance }), [
+        { fee: 200n, operations: [{ key: "B", weight: 2 }] },
+        { operations: [{ key: "B", weight: 3 }] },
+      ]);
+      assert.equal(r.complete, true);
+      assert.ok(r.transactions.every((t) => t.outcome !== "unknown"));
+    }
+  });
+
+  it("FX-20: adding a signer with a high bid is affordable at the lowest charge but not the whole bid", () => {
+    const r = checkPlan(account({ balance: 20_000_500n }), [{ fee: 1000n, operations: [{ key: "D", weight: 1 }] }]);
+    const t = r.transactions[0];
+    assert.ok(t?.outcome === "unknown" && t.reason === "fee_charge_changes_outcome");
+    assert.deepEqual(t.atLowestCharge, { outcome: "accepted" });
+    assert.deepEqual(t.atWholeBid, { outcome: "failed", reason: "low_reserve", operationIndex: 0 });
+  });
+
+  it("the boundaries of that bid to the stroop", () => {
+    const outcome = (balance: bigint) => {
+      const r = checkPlan(account({ balance }), [{ fee: 1000n, operations: [{ key: "D", weight: 1 }] }]);
+      const t = r.transactions[0];
+      return t?.outcome === "unknown" && t.reason === "fee_charge_changes_outcome"
+        ? `unknown:${t.atLowestCharge.outcome}/${t.atWholeBid.outcome}`
+        : t?.outcome;
+    };
+    // Below the lowest charge plus a reserve it fails at both ends; between that
+    // and the whole bid plus a reserve the two ends differ; from there it is accepted.
+    assert.equal(outcome(20_000_099n), "failed");
+    assert.equal(outcome(20_000_100n), "unknown:accepted/failed");
+    assert.equal(outcome(20_000_999n), "unknown:accepted/failed");
+    assert.equal(outcome(20_001_000n), "accepted");
+    // A bid of 1000 is not affordable at 15,000,999 at either end.
+    assert.equal(checkPlan(account({ balance: 15_000_999n }), [reweight(1000n)]).transactions[0]?.outcome, "rejected");
+  });
+
+  it("FX-21: at the exact balance the whole bid is covered and the result is decided", () => {
+    const r = checkPlan(account({ balance: 20_001_000n }), [{ fee: 1000n, operations: [{ key: "D", weight: 1 }] }]);
+    assert.equal(r.transactions[0]?.outcome, "accepted");
+    assert.equal(r.account.available, 0n);
+  });
+
+  it("a bid at the minimum, or no fee, has one charge and is unchanged", () => {
+    for (const fee of [undefined, 100n]) {
+      const r = checkPlan(account({ balance: 20_000_100n }), [{ ...(fee === undefined ? {} : { fee }), operations: [{ key: "D", weight: 1 }] }]);
+      assert.equal(r.transactions[0]?.outcome, "accepted");
+    }
+    const two = checkPlan(account({ balance: 20_000_200n }), [
+      { fee: 200n, operations: [{ key: "D", weight: 1 }, { key: "B", weight: 0 }] },
+    ]);
+    assert.equal(two.transactions[0]?.outcome, "accepted");
+  });
+
+  it("the lowest charge is 100 for each operation, not 100 for the transaction", () => {
+    // Two operations, so the lowest charge is 200 and a bid of 300 spans 200 to 300.
+    // Adding D first needs a full reserve to be left after the fee.
+    const outcome = (balance: bigint) => {
+      const r = checkPlan(account({ balance }), [
+        { fee: 300n, operations: [{ key: "D", weight: 1 }, { key: "B", weight: 0 }] },
+      ]);
+      const t = r.transactions[0];
+      return t?.outcome === "unknown" ? "unknown" : t?.outcome;
+    };
+    assert.equal(outcome(20_000_199n), "failed"); // short at 200 as well as at 300
+    assert.equal(outcome(20_000_200n), "unknown"); // enough only if 200 is charged
+    assert.equal(outcome(20_000_299n), "unknown");
+    assert.equal(outcome(20_000_300n), "accepted"); // enough even if 300 is charged
+  });
+
+  it("two ends that fail at different operations are undecided, even for the same reason", () => {
+    // Adding D then E at 20,000,500 with a bid of 1000 (lowest charge 200): at the whole
+    // bid D already lacks a reserve (operation 0); at the lowest charge D fits and E
+    // does not (operation 1). Both are op_low_reserve, but not the same failure.
+    const r = checkPlan(account({ balance: 20_000_500n }), [
+      { fee: 1000n, operations: [{ key: "D", weight: 1 }, { key: "E", weight: 1 }] },
+    ]);
+    const t = r.transactions[0];
+    assert.ok(t?.outcome === "unknown" && t.reason === "fee_charge_changes_outcome");
+    assert.deepEqual(t.atWholeBid, { outcome: "failed", reason: "low_reserve", operationIndex: 0 });
+    assert.deepEqual(t.atLowestCharge, { outcome: "failed", reason: "low_reserve", operationIndex: 1 });
+  });
+
+  it("later transactions are not evaluated after an undecided one", () => {
+    const r = checkPlan(account({ balance: 15_000_250n }), [
+      { fee: 200n, operations: [{ key: "B", weight: 2 }] },
+      { operations: [{ key: "B", weight: 3 }] },
+      { operations: [{ key: "B", weight: 4 }] },
+    ]);
+    assert.equal(r.transactions.length, 2);
+    assert.equal(r.complete, false);
+  });
+
+  it("an own-key transaction is the same at every charge, so a high bid does not make it undecided", () => {
+    const r = checkPlan(account({ balance: 15_001_000n }), [
+      { fee: 1000n, operations: [{ key: "A", weight: 1 }] },
+    ]);
+    assert.equal(r.transactions[0]?.outcome, "rejected");
+    assert.equal(r.complete, true);
   });
 });
 
