@@ -1,6 +1,6 @@
 {
   "name": "@signerreach/reserve",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Experimental: check whether a Stellar classic account can pay the fee and the reserve for a plan of signer changes, in the order the network applies them.",
   "license": "Apache-2.0",
   "type": "module",
