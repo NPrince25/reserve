@@ -48,7 +48,7 @@ describe("classifying what the network did", () => {
       { outcome: "rejected_at_submission", result_codes: { transaction: "tx_failed", operations: ["op_bad_signer"] }, record: null },
       0n,
     );
-    assert.deepEqual(net, { class: "rejected", reason: "bad_signer", operationIndex: 0, feeCharged: 0n, balanceDelta: 0n });
+    assert.deepEqual(net, { class: "rejected", reason: "own_key_as_signer", operationIndex: 0, feeCharged: 0n, balanceDelta: 0n });
   });
 
   it("tx_failed with no record but a balance that fell is not believed to be a refusal", () => {
@@ -84,7 +84,7 @@ describe("classifying what the network did", () => {
     assert.equal(net.class, "other");
     assert.equal(net.reason, "other:tx_insufficient_fee");
     assert.equal(classifyNetwork({ outcome: "unknown" }).class, "other");
-    assert.equal(reasonFromOperationCode("op_bad_signer"), "bad_signer");
+    assert.equal(reasonFromOperationCode("op_bad_signer"), "own_key_as_signer");
     assert.equal(reasonFromOperationCode("op_too_many_subentries"), "too_many_subentries");
     assert.equal(reasonFromOperationCode("op_something_new"), "other:op_something_new");
   });
@@ -109,13 +109,26 @@ describe("comparing the library with the network", () => {
     assert.deepEqual(compareTransaction(libFailed, { ...base, feeCharged: 50n }).diffs, ["fee_charged"]);
   });
 
-  it("a bid above what the network charges shows up as a fee difference", () => {
-    // The library takes a bid of 1000 to be the fee charged; if the network charges
-    // 100, that has to be visible as a difference and not hidden.
+  it("a fee charged below the bid is a difference unless the range is given", () => {
     const lib = { outcome: "accepted", fee: 1000n, feeCharged: 1000n };
-    const result = compareTransaction(lib, { class: "accepted", reason: null, operationIndex: null, feeCharged: 100n });
-    assert.equal(result.status, "differ");
-    assert.deepEqual(result.diffs, ["fee_charged"]);
+    const net = { class: "accepted", reason: null, operationIndex: null, feeCharged: 100n };
+    const strict = compareTransaction(lib, net);
+    assert.equal(strict.status, "differ");
+    assert.deepEqual(strict.diffs, ["fee_charged"]);
+  });
+
+  it("a fee anywhere from the lowest charge to the bid is inside the range (R13), and says so", () => {
+    const lib = { outcome: "accepted", fee: 1000n, feeCharged: 1000n };
+    const at = (feeCharged) => compareTransaction(lib, { class: "accepted", reason: null, operationIndex: null, feeCharged }, 100n);
+    for (const fee of [100n, 500n]) {
+      const r = at(fee);
+      assert.equal(r.status, "match");
+      assert.equal(r.feeInRange, true);
+    }
+    assert.equal(at(1000n).feeInRange, false);
+    // Below the lowest charge, or above the bid, is a difference.
+    assert.deepEqual(at(99n).diffs, ["fee_charged"]);
+    assert.deepEqual(at(1001n).diffs, ["fee_charged"]);
   });
 
   it("unknown from the library is an observation, not a match", () => {
@@ -123,9 +136,16 @@ describe("comparing the library with the network", () => {
     assert.equal(r.status, "observed");
   });
 
-  it("the library predicting a failure that the network refused at submission is a difference in outcome", () => {
+  it("the own key refused at submission matches a rejection that charged nothing (R15)", () => {
+    const lib = { outcome: "rejected", reason: "own_key_as_signer", operationIndex: 0, fee: 100n, feeCharged: 0n };
+    const net = { class: "rejected", reason: "own_key_as_signer", operationIndex: 0, feeCharged: 0n, balanceDelta: 0n };
+    assert.equal(compareTransaction(lib, net).status, "match");
+  });
+
+  it("a library that predicted a failed transaction for the own key would differ in outcome and fee", () => {
+    // What v0.1.0 of the library said. Kept so the comparison is known to catch it.
     const lib = { outcome: "failed", reason: "bad_signer", operationIndex: 0, fee: 100n, feeCharged: 100n };
-    const net = { class: "rejected", reason: "bad_signer", operationIndex: 0, feeCharged: 0n, balanceDelta: 0n };
+    const net = { class: "rejected", reason: "own_key_as_signer", operationIndex: 0, feeCharged: 0n, balanceDelta: 0n };
     const result = compareTransaction(lib, net);
     assert.equal(result.status, "differ");
     assert.deepEqual(result.diffs, ["outcome", "fee_charged"]);
@@ -148,6 +168,15 @@ describe("comparing the library with the network", () => {
     const predicted = { balance: 20_000_000n, subentryCount: 2, signers: ["K1", "K2"] };
     assert.equal(compareState(predicted, { balance: 20_000_000n, subentryCount: 2, signers: ["K2", "K1"] }).status, "match");
     assert.deepEqual(compareState(predicted, { balance: 19_999_999n, subentryCount: 1, signers: ["K1"] }).diffs, ["balance", "subentry_count", "signers"]);
+  });
+
+  it("adds back the fee the network charged below the bid before comparing the balance", () => {
+    // The library charged a bid of 1000; the network charged 100, so 900 more is left.
+    const predicted = { balance: 20_000_000n, subentryCount: 2, signers: ["K1", "K2"] };
+    const observed = { balance: 20_000_900n, subentryCount: 2, signers: ["K1", "K2"] };
+    assert.equal(compareState(predicted, observed).status, "differ");
+    assert.equal(compareState(predicted, observed, 900n).status, "match");
+    assert.deepEqual(compareState(predicted, observed, 899n).diffs, ["balance"]);
   });
 });
 

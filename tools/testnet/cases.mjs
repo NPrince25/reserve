@@ -71,10 +71,10 @@ export function buildCases(base = 5_000_000n, fee = 100n) {
   // ---- Tier 1: other rules.
   push({ id: "own-key-add", tier: 1, what: "name the account's own key as a signer",
     signers: ["B"], target: min(1) + base + 10n * fee, plan: [tx("own", [add("A")])],
-    spec: [{ outcome: "failed", reason: "bad_signer" }] });
+    spec: [{ outcome: "rejected", reason: "own_key_as_signer" }] });
   push({ id: "own-key-remove", tier: 1, what: "remove the account's own key (weight 0)",
     signers: ["B"], target: min(1) + base + 10n * fee, plan: [tx("own", [remove("A")])],
-    spec: [{ outcome: "failed", reason: "bad_signer" }] });
+    spec: [{ outcome: "rejected", reason: "own_key_as_signer" }] });
   push({ id: "weight-0-non-signer", tier: 1, what: "weight 0 for a key that is not a signer changes nothing",
     signers: ["B"], target: min(1) + fee, plan: [tx("noop", [remove("Z")])], spec: [accepted] });
   push({ id: "rollback-3-ops", tier: 1, what: "the third operation fails, so the first two must not take effect",

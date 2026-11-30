@@ -12,7 +12,7 @@ const OP_REASONS = {
   op_low_reserve: "low_reserve",
   op_too_many_signers: "too_many_signers",
   op_too_many_subentries: "too_many_subentries",
-  op_bad_signer: "bad_signer",
+  op_bad_signer: "own_key_as_signer",
 };
 
 /** Maps a Horizon operation result code to the library's failure reason. */
@@ -62,8 +62,13 @@ const LIB_CLASS = { accepted: "accepted", failed: "failed", rejected: "rejected"
  * Compares the library's prediction for one transaction with what the network did.
  * status: "match" | "differ" | "observed" (the library said unknown, so there is
  * nothing to compare) | "unverified" (the fee the network charged was not seen).
+ *
+ * The library's `feeCharged` is the whole bid. The network may charge less, down to
+ * `lowestCharge` (100 stroops for each operation), so a fee inside that range is not a
+ * difference (R13); `feeInRange` says it was below the bid. With no `lowestCharge` the
+ * fee has to be exactly the library's, as before.
  */
-export function compareTransaction(lib, net) {
+export function compareTransaction(lib, net, lowestCharge = null) {
   const summary = {
     library: {
       outcome: lib.outcome,
@@ -91,14 +96,24 @@ export function compareTransaction(lib, net) {
   if (net.balanceDelta !== null && net.balanceDelta !== undefined && net.balanceDelta !== net.feeCharged) {
     return { status: "unverified", diffs: [...diffs, "fee_record_vs_balance"], ...summary };
   }
-  if (lib.feeCharged !== net.feeCharged) diffs.push("fee_charged");
-  return { status: diffs.length === 0 ? "match" : "differ", diffs, ...summary };
+  let feeInRange = false;
+  if (lib.feeCharged !== net.feeCharged) {
+    const inRange =
+      lowestCharge !== null && net.feeCharged >= lowestCharge && net.feeCharged < lib.feeCharged;
+    if (inRange) feeInRange = true;
+    else diffs.push("fee_charged");
+  }
+  return { status: diffs.length === 0 ? "match" : "differ", diffs, feeInRange, ...summary };
 }
 
-/** Compares the account the library predicts after the plan with the account read back. */
-export function compareState(predicted, observed) {
+/**
+ * Compares the account the library predicts after the plan with the account read back.
+ * The predicted balance has the whole of each bid charged; `feeNotCharged` is how much
+ * less the network actually charged in total, so the balance is compared with that added.
+ */
+export function compareState(predicted, observed, feeNotCharged = 0n) {
   const diffs = [];
-  if (predicted.balance !== observed.balance) diffs.push("balance");
+  if (predicted.balance + feeNotCharged !== observed.balance) diffs.push("balance");
   if (predicted.subentryCount !== observed.subentryCount) diffs.push("subentry_count");
   const a = [...predicted.signers].sort().join(",");
   const b = [...observed.signers].sort().join(",");

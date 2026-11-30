@@ -341,6 +341,7 @@ for (const spec of selected) {
 
     // 5. Submit the plan one transaction at a time.
     result.transactions = [];
+    let feeNotCharged = 0n;
     for (const [i, t] of spec.plan.entries()) {
       const current = await loadAccount(account.publicKey());
       const perOperation = t.bid === undefined ? FEE : t.bid / BigInt(t.ops.length);
@@ -357,7 +358,11 @@ for (const spec of selected) {
       const balanceAfter = accountFromHorizon(await loadAccount(account.publicKey()), baseReserve).balance;
       const net = classifyNetwork(submission, balanceBefore - balanceAfter);
       const lib = prediction.transactions[i];
-      const comparison = lib ? compareTransaction(lib, net) : { status: "no_prediction", diffs: [] };
+      const comparison = lib
+        ? compareTransaction(lib, net, FEE * BigInt(t.ops.length))
+        : { status: "no_prediction", diffs: [] };
+      // The library charges the whole bid; what the network charged less is added back to its balance.
+      if (lib && lib.outcome !== "unknown" && comparison.feeInRange) feeNotCharged += lib.feeCharged - net.feeCharged;
       const specWant = spec.spec?.[i];
       result.transactions.push({
         id: t.id,
@@ -376,7 +381,7 @@ for (const spec of selected) {
     const after = accountFromHorizon(await loadAccount(account.publicKey()), baseReserve);
     result.observed_after = jsonSafe(after);
     result.state = prediction.complete
-      ? compareState({ balance: prediction.account.balance, subentryCount: prediction.account.subentryCount, signers: prediction.account.signers }, after)
+      ? compareState({ balance: prediction.account.balance, subentryCount: prediction.account.subentryCount, signers: prediction.account.signers }, after, feeNotCharged)
       : { status: "observed", diffs: [] };
 
     const statuses = result.transactions.map((t) => t.comparison.status);
