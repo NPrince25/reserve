@@ -67,9 +67,10 @@ administrative access. For authorization and signer-availability analysis, use S
 Neither tool guarantees that a transaction will succeed when eventually submitted. Account
 state and network conditions can change after a check.
 
-The model is narrow. It has been compared against Testnet observations, it differs from the
-network in two documented ways, and some of its rules rest on the stellar-core source alone.
-It does not claim to reproduce the network's behaviour in general. Details are in
+The model is narrow. It has been compared against Testnet observations, some of its rules
+rest on the stellar-core source alone, and the two differences from the network that the
+first Testnet runs found were changed in 0.1.1 and **have not been run on Testnet since**. It
+does not claim to reproduce the network's behaviour in general. Details are in
 [Evidence](#evidence-and-how-much-to-trust-it) and
 [Known differences](#known-differences-from-the-network).
 
@@ -91,7 +92,7 @@ related but different responsibilities:
 | Language | Rust (a command-line tool) | TypeScript (a library) |
 | Evidence | Its own Testnet and Mainnet records | Agreement with SignerReach's published binary, plus its own Testnet records |
 
-They share rules R10 to R14 of
+They share rules R10 to R15 of
 [SignerReach's specification](https://github.com/signerreach/signerreach/blob/main/docs/SPEC.md).
 A change to one of those rules is made there first (see [CONTRIBUTING.md](CONTRIBUTING.md)).
 
@@ -120,12 +121,17 @@ flowchart LR
 each transaction in turn:
 
 1. If the fee is below 100 stroops for each operation, it returns `unknown` and stops.
-2. If `available` is less than the fee bid, it returns `rejected` and charges nothing.
-3. Otherwise it charges the fee, then applies the operations in order on a working copy. An
+2. If `available` is less than the whole fee bid, it returns `rejected` and charges nothing.
+3. If an operation names the account's own key, it returns `rejected` and charges nothing:
+   the network refuses it at submission.
+4. Otherwise it charges the fee, then applies the operations in order on a working copy. An
    operation that cannot be applied makes the whole transaction `failed`: the fee stays
    charged and none of its operations take effect. If every operation applies, the
    transaction is `accepted` and its changes are kept.
-4. The next transaction sees the balance and sub-entries the previous one left.
+5. The network may charge less than the bid, down to 100 stroops for each operation, so steps
+   2 to 4 are worked out twice, once with the whole bid charged and once with only 100 for
+   each operation charged. If the two differ, the result is `unknown` and evaluation stops.
+6. The next transaction sees the balance and sub-entries the previous one left.
 
 **Inputs are validated** and refused with an `InputError` if Stellar could not hold them:
 negative amounts, liabilities above the balance, more than 1000 sub-entries or 20 signers, a
@@ -137,8 +143,8 @@ transaction, a fee outside 1 to 4294967295, or an amount that is not a `bigint`.
 | Layer | What it checks | Where |
 |---|---|---|
 | Rule tests | The rules, at their boundaries, with numbers worked out from the specification | `test/rules.test.ts` |
-| Agreement vectors | That the library agrees with SignerReach's published binary, on 621 generated cases | `vectors/`, `test/vectors.test.ts` |
-| Bug injection | That the tests would notice a wrong rule: 23 deliberate bugs, all caught | `scripts/mutation-check.mjs` |
+| Agreement vectors | That the library agrees with SignerReach's published binary, on 637 cases | `vectors/`, `test/vectors.test.ts` |
+| Bug injection | That the tests would notice a wrong rule: 33 deliberate bugs, all caught | `scripts/mutation-check.mjs` |
 | Testnet tool | That predictions match what the network does, with each prediction written before the plan is submitted | `tools/testnet/`, `docs/evidence/` |
 | Package check | That the packed package installs and works: it is unpacked into a scratch project, used from JavaScript and type-checked from TypeScript (including a call that must be refused), and it fails if source, tests or anything unreviewed would be published | `scripts/pack-check.mjs` |
 | CI | The rule tests and agreement vectors on Node 22 and 24, the bug injection, the vectors regenerated from the published Linux binary, the package check on Node 22 and 24, and the Testnet tool's unit tests and dry run. The Testnet runs themselves are not run in CI | `.github/workflows/ci.yml` |
@@ -156,10 +162,11 @@ It has no dependencies. It is written in TypeScript and shipped compiled, with i
 declarations, as an ES module (`"type": "module"`), and it needs Node 22 or newer. From
 CommonJS, load it with `await import("@signerreach/reserve")`.
 
-It is a `0.x` release: the API may change between releases. The two differences from the
-network described under [Known differences](#known-differences-from-the-network) are **not
-fixed in 0.1.0**. Read them, and [Scope and limitations](#scope-and-limitations), before
-relying on it.
+It is a `0.x` release: the API may change between releases. Version 0.1.1 changes two
+results of 0.1.0 (see [Known differences](#known-differences-from-the-network)): an own-key
+transaction is now `rejected` and not `failed`, and a transaction whose outcome depends on the
+fee the network charges is now `unknown`. Read that section, and
+[Scope and limitations](#scope-and-limitations), before relying on it.
 
 ## Usage
 
@@ -193,6 +200,19 @@ const short = checkPlan({ ...account, balance: 20_000_099n }, [
 short.transactions[0];   // { outcome: "failed", reason: "low_reserve", shortfall: 1n, feeCharged: 100n, ... }
 ```
 
+A bid above 100 stroops for each operation can leave the answer open. Here the account can pay
+a bid of 1000 for adding a signer only if the network charges less than the whole bid:
+
+```ts
+const open = checkPlan({ ...account, balance: 20_000_500n }, [
+  { id: "add-c", fee: 1000n, operations: [{ key: "GC...C", weight: 1 }] },
+]);
+open.transactions[0]; // { outcome: "unknown", reason: "fee_charge_changes_outcome",
+                      //   atLowestCharge: { outcome: "accepted" },
+                      //   atWholeBid: { outcome: "failed", reason: "low_reserve", operationIndex: 0 }, ... }
+open.complete;        // false
+```
+
 (`examples/basic.ts` is this program, importing from the source tree instead of the package;
 run it from a clone with `node examples/basic.ts`.)
 
@@ -201,13 +221,17 @@ where an amount is expected is refused.
 
 ## The rules, and how fees are modelled
 
-These are rules R10 to R14 of the
+These are rules R10 to R15 of the
 [SignerReach specification](https://github.com/signerreach/signerreach/blob/main/docs/SPEC.md):
 
 - `minimumBalance = (2 + subentries + sponsoring - sponsored) * baseReserve`
 - `available = balance - minimumBalance - sellingLiabilities` (it can be negative)
-- **Fee first (R13):** if `available` is less than the fee bid, the transaction is `rejected`
-  (`tx_insufficient_balance`). Nothing is charged and nothing changes.
+- **Fee first (R13):** if `available` is less than the whole fee bid, the transaction is
+  `rejected` (`tx_insufficient_balance`). Nothing is charged and nothing changes.
+- **The account's own key (R15):** an operation that names it as a signer, to add, re-weight or
+  remove it, is refused when the network validates the operation, at submission. It never
+  enters a ledger, so no fee is charged. The result is `rejected` with the reason
+  `own_key_as_signer`. This is checked after the fee has been found affordable.
 - **Failed transactions keep the fee (R12):** if it passes that check and then fails in an
   operation, it is `failed`: the fee is charged and no operation takes effect.
 - **Adding a signer (R11)** needs `available >= baseReserve`, checked after the 20-signer limit
@@ -217,23 +241,26 @@ These are rules R10 to R14 of the
 - **In order (R14):** operations apply one after another, so `[remove C, add D]` can fit where
   `[add D, remove C]` does not.
 
-**Fee bid and fee charged are different things.** A transaction states a fee *bid*. The model
-does two things with it:
+**Fee bid and fee charged are different things (R13).** A transaction states a fee *bid*. The
+model does two things with it:
 
-- *The check that the account can pay* is made against the **bid**. The Testnet runs observed
-  this: a bid of 101 stroops with 100 available was rejected, and a bid of 1000 stroops was
-  rejected with 999 available and accepted with exactly 1000.
-- *The amount charged* is modelled as the **bid**, which is **not** what the network did. In
-  the three accepted cases whose bid was above the minimum (bids of 101 and 1000), the network
-  charged 100 stroops, which is 100 for each operation, not the bid. The library therefore
-  predicts a lower remaining balance than the network produced, by up to 900 stroops in those
-  cases.
+- *The check that the account can pay* is made against the whole **bid**. The Testnet runs
+  observed this: a bid of 101 stroops with 100 available was rejected, and a bid of 1000
+  stroops was rejected with 999 available and accepted with exactly 1000.
+- *The amount charged* is somewhere from **100 stroops for each operation up to the whole
+  bid**. In stellar-core the charge is the lower of the bid and the effective fee for each
+  operation, and the effective fee starts at the ledger's base fee and is raised only by surge
+  pricing. In the three accepted cases on Testnet whose bid was above the minimum (bids of 101
+  and 1000), the network charged 100 stroops for each operation. **Surge pricing was never
+  observed**, so no charge above 100 for each operation has been seen.
 
-In the cases observed this difference is conservative: the library predicted less balance than
-the account had, never more. **Surge pricing was not tested.** Under surge the network could
-charge more than 100 stroops for each operation, and whether the difference stays
-conservative then has not been checked. With no explicit fee, the model assumes 100 stroops for
-each operation, which matched what the network charged in every such case on Testnet.
+So each transaction is worked out twice, with the whole bid charged and with only 100 for each
+operation charged, each against the balance that charge leaves. If both give the same outcome,
+that is the result. If they differ, the result is `unknown` (`fee_charge_changes_outcome`),
+evaluation stops, and the result says what each end gives. A plan is `allAccepted` only if it
+works at every charge from the lowest to the whole bid. The balances in the result assume the
+whole bid is charged. With no explicit fee, or a fee of exactly 100 for each operation, there
+is one charge and nothing changes.
 
 A fee bid of less than 100 stroops for each operation gives `unknown`: the network's minimum
 fee is a setting that can change, so the library does not claim to know, and evaluation stops
@@ -267,11 +294,14 @@ Not every rule has the same level of evidence. This table says which is which.
 | The 1000th sub-entry is allowed; selling liabilities reduce the available balance by their amount; sponsorship moves the minimum by one reserve each way | **Observed on Testnet**, one exact-and-one-short pair of cases for each of the first two, and two pairs for sponsorship, one for each direction ([tier 3](docs/evidence/testnet-2026-11-28-tier3/README.md)) |
 | Which of the 20-signer limit and the 1000-sub-entry limit is checked first | **Source inspection only.** Not tested on any network |
 | Base reserves other than 5,000,000 stroops; sponsorship of more than one entry or of entries other than data entries | **Source inspection only.** Not tested on any network |
-| An explicit fee bid is the amount charged | **Contradicted by Testnet**: three cases, the same three in both runs (see below) |
-| The account's own key as a signer fails in a ledger and keeps the fee | **Contradicted by Testnet**: two cases (adding and removing the key), the same two in both runs (see below) |
+| The charge is anywhere from 100 stroops for each operation to the whole bid (R13) | **Observed on Testnet only at the low end**: the network charged 100 for each operation in three cases (bids of 101 and 1000), the same in both runs. The upper end and everything between come from the stellar-core source. **Not observed:** a surge-priced ledger. Not re-run since 0.1.1 |
+| The account's own key as a signer is refused at submission and costs nothing (R15) | **Observed on Testnet**: two cases (adding and removing the key), the same two in both runs, which showed that 0.1.0 predicted the opposite. 0.1.1 was changed to match, so those two runs are no longer an independent check of the new prediction. Not re-run since 0.1.1. The order of this check against the fee check is from the source only |
 
 SignerReach's specification still lists some of the tier-3 rules as source-only; it has not
 yet been updated to reflect these records.
+
+The Testnet runs below were made with the predictions of 0.1.0. The 0.1.1 predictions for the
+two differences were written after seeing those results.
 
 **What the library's own Testnet runs showed.** Two runs of 31 cases each on 2026-11-27 at
 protocol 30: **25 matched, 5 differed, 1 was an observation only, none unusable, the same in
@@ -282,39 +312,49 @@ the account's balance also confirmed the fee of every transaction; run 1 did not
 These are repetitions on one network state with no surge pricing, not confirmation across
 conditions.
 
-**What agreement with SignerReach means.** `vectors/oracle.json` holds 621 cases generated by
-running the **published v0.1.2 binary**, and the library agrees with it on every result, fee,
+**What agreement with SignerReach means.** `vectors/oracle.json` holds 637 cases generated by
+running the **published v0.1.3 binary**, and the library agrees with it on every result, fee,
 available balance and code. These are two implementations of the same rules by the same
 author. Agreement is a consistency check between them. **It is not independent verification
 against the network.**
 
-**What the bug injection means.** 23 deliberate bugs injected into the rules were all caught
-(`node scripts/mutation-check.mjs`). Bugs outside those 23 may not be.
+**What the bug injection means.** 33 deliberate bugs injected into the rules were all caught
+(`node scripts/mutation-check.mjs`). Bugs outside those 33 may not be.
 
-Known difference from the binary: for a fee below the minimum, the binary rejects the whole
+Known differences from the binary: for a fee below the minimum, the binary rejects the whole
 input and evaluates nothing, while this library evaluates the earlier transactions and stops
-at that one. Shortfall amounts are checked by the hand-written tests only, because the binary
-reports them in message text and not as a field.
+at that one. After an undecided transaction the binary lists the later ones as not evaluated;
+the library returns only the ones it evaluated. Shortfall amounts are checked by the
+hand-written tests only, because the binary reports them in message text and not as a field.
 
 ## Known differences from the network
 
-Found by the Testnet run of 2026-11-27, and the same in both runs. They are **not fixed**.
-They are wrong in the library and in SignerReach's specification alike. Under this project's
-contribution rule (see [CONTRIBUTING.md](CONTRIBUTING.md)), a rule changes in SignerReach's
-specification, code and release first, and only then here, so that the library keeps agreeing
-with the published binary.
+The Testnet runs of 2026-11-27 found two differences between 0.1.0 and the network, the same
+in both runs. Under this project's contribution rule (see [CONTRIBUTING.md](CONTRIBUTING.md)),
+a rule changes in SignerReach's specification, code and release first, and only then here, so
+that the library keeps agreeing with the published binary. SignerReach v0.1.3 changed both
+rules, and this library follows it from 0.1.1.
 
-1. **An explicit fee bid is treated as the amount charged.** The network checks the bid, as
-   the library does, but charged 100 stroops for each operation and not the bid (three cases,
-   bids of 101 and 1000). The balance the library predicts afterwards is up to 900 stroops too
-   low in those cases. In the cases observed that is the conservative direction: a later
-   transaction in the same plan could be predicted rejected when the network would accept it.
-   Surge pricing was not tested. With no explicit fee the difference did not arise.
-2. **The account's own key named as a signer is predicted to fail in a ledger and keep its
+1. **An explicit fee bid was treated as the amount charged.** The network checks the bid but
+   charged 100 stroops for each operation, not the bid (three cases, bids of 101 and 1000). 0.1.0
+   therefore predicted a balance up to 900 stroops too low afterwards. **0.1.1:** the charge is
+   a range from 100 for each operation to the whole bid, and a transaction whose outcome
+   differs across the range is `unknown`. **A result can change:** a plan that bids above the
+   minimum and works only if the network charges less than the bid was `failed` or `rejected`
+   in 0.1.0 and is now `unknown`. A plan that works at every charge is still accepted, and one
+   that fails even at the lowest charge is still not.
+2. **The account's own key named as a signer was predicted to fail in a ledger and keep its
    fee.** The network refused it at submission (`op_bad_signer`), with no ledger record after
-   twelve lookups and an unchanged balance, so no fee was charged. This was the same for adding
-   and for removing the key, in both runs. The verdict, unsafe, is the same. The balance
-   afterwards is not.
+   twelve lookups and an unchanged balance, so no fee was charged, for adding and for removing
+   the key, in both runs. **0.1.1:** it is `rejected` with the reason `own_key_as_signer` and
+   no fee, so a later transaction sees the balance without a fee taken. The verdict is the same
+   as before; the balance afterwards is not.
+
+**What is still not known.** Neither change has been run on Testnet since it was made. The
+upper end of the fee range, and every charge between the two ends, rests on the stellar-core
+source: no surge-priced ledger was observed. Whether the own-key check comes before or after
+the fee check, and before or after the authorization of later operations, is also from the
+source only; it changes which reason is reported, not whether the transaction is refused.
 
 ## Develop
 
@@ -323,7 +363,7 @@ Node 22.18 or newer (it runs TypeScript directly).
 ```
 npm ci
 npm run typecheck
-npm test              # 26 rule tests + 621 agreement cases
+npm test              # 39 rule tests + 637 agreement cases
 npm run build
 npm run pack:check    # packs it, installs it in a scratch project, uses it from JS and TS
 node scripts/mutation-check.mjs
@@ -341,5 +381,5 @@ Testnet and records whether the network agrees. Its records so far:
 
 ## Status and licence
 
-Experimental. Version `0.1.0`, published to npm as `@signerreach/reserve`. Unaudited.
+Experimental. Version `0.1.1`, published to npm as `@signerreach/reserve`. Unaudited.
 Apache-2.0. Not affiliated with the Stellar Development Foundation.

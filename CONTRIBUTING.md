@@ -19,7 +19,7 @@ node scripts/mutation-check.mjs
 
 The rules come from the
 [SignerReach specification](https://github.com/signerreach/signerreach/blob/main/docs/SPEC.md)
-(R10 to R14). A change to what counts as accepted or failed lands in this order, or
+(R10 to R15). A change to what counts as accepted or failed lands in this order, or
 not at all:
 
 1. The specification and its evidence in SignerReach, with the stellar-core source
