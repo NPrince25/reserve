@@ -146,7 +146,7 @@ transaction, a fee outside 1 to 4294967295, or an amount that is not a `bigint`.
 |---|---|---|
 | Rule tests | The rules, at their boundaries, with numbers worked out from the specification | `test/rules.test.ts` |
 | Agreement vectors | That the library agrees with SignerReach's published binary, on 637 cases | `vectors/`, `test/vectors.test.ts` |
-| Bug injection | That the tests would notice a wrong rule: 37 deliberate bugs, all caught | `scripts/mutation-check.mjs` |
+| Bug injection | That the tests would notice a wrong rule: 37 deliberate bugs, checked by `node scripts/mutation-check.mjs` | `scripts/mutation-check.mjs` |
 | Testnet tool | That predictions match what the network does, with each prediction written before the plan is submitted | `tools/testnet/`, `docs/evidence/` |
 | Package check | That the packed package installs and works: it is unpacked into a scratch project, used from JavaScript and type-checked from TypeScript (including a call that must be refused), and it fails if source, tests or anything unreviewed would be published | `scripts/pack-check.mjs` |
 | CI | The rule tests and agreement vectors on Node 22 and 24, the bug injection, the vectors regenerated from the published Linux binary, the package check on Node 22 and 24, and the Testnet tool's unit tests and dry run. The Testnet runs themselves are not run in CI | `.github/workflows/ci.yml` |
