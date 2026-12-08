@@ -322,8 +322,9 @@ available balance and code. These are two implementations of the same rules by t
 author. Agreement is a consistency check between them. **It is not independent verification
 against the network.**
 
-**What the bug injection means.** 37 deliberate bugs injected into the rules were all caught
-(`node scripts/mutation-check.mjs`). Bugs outside those 33 may not be.
+**What the bug injection means.** 37 deliberate bugs are injected into the rules and checked
+by `node scripts/mutation-check.mjs`. A surviving mutant indicates a test gap; bugs outside
+those 37 may not be caught.
 
 Known differences from the binary: for a fee below the minimum, the binary rejects the whole
 input and evaluates nothing, while this library evaluates the earlier transactions and stops
