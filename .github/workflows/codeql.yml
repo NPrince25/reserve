@@ -1,0 +1,60 @@
+name: CodeQL
+
+# Static analysis of the TypeScript source, the Testnet tool and the GitHub
+# Actions workflows, using GitHub's CodeQL. Results are uploaded to code scanning,
+# so they appear in the Security tab and as annotations on pull requests.
+#
+# It runs on pushes to main, on pull requests, and every week, because new
+# queries are added to CodeQL over time and can find things in unchanged code.
+# It builds nothing: CodeQL reads the source (build-mode: none).
+#
+# Both CodeQL steps must use the same version of github/codeql-action, or the job
+# fails with "Loaded a configuration file for version X, but running version Y".
+# Update the two `uses:` lines together.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '23 4 * * 2'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: codeql-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  analyze:
+    name: CodeQL ${{ matrix.language }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language:
+          - actions
+          - javascript-typescript
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+
+      - name: Analyze
+        uses: github/codeql-action/analyze@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        with:
+          category: /language:${{ matrix.language }}
