@@ -51,6 +51,10 @@ const MUTANTS = [
   ["an own-key transaction is charged a fee", "plan.ts", "          shortfall: 0n,\n          operationIndex: atBid.operationIndex,\n        });\n        break;", "          shortfall: 0n,\n          operationIndex: atBid.operationIndex,\n        });\n        balanceAtBid -= fee;\n        balanceAtLowest -= lowest;\n        break;"],
   ["the own key is checked before the fee can be paid", "plan.ts", "  if (room < bid) return { kind: \"unaffordable\", shortfall: bid - room };\n  const own = tx.operations.findIndex((op) => op.key === account.accountId);\n  if (own !== -1) return { kind: \"own_key\", operationIndex: own };", "  const own = tx.operations.findIndex((op) => op.key === account.accountId);\n  if (own !== -1) return { kind: \"own_key\", operationIndex: own };\n  if (room < bid) return { kind: \"unaffordable\", shortfall: bid - room };"],
   ["the own key is only found in the first operation", "plan.ts", "const own = tx.operations.findIndex((op) => op.key === account.accountId);", "const own = tx.operations[0]?.key === account.accountId ? 0 : -1;"],
+  ["100 operations are refused", "plan.ts", "if (tx.operations.length > 100)", "if (tx.operations.length >= 100)"],
+  ["101 operations are accepted", "plan.ts", "if (tx.operations.length > 100)", "if (tx.operations.length > 101)"],
+  ["the maximum fee is refused", "plan.ts", "tx.fee > MAX_FEE", "tx.fee >= MAX_FEE"],
+  ["a fee of one stroop is refused", "plan.ts", "tx.fee < 1n", "tx.fee <= 1n"],
 ];
 
 function runTests(dir, pattern) {
