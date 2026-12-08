@@ -434,6 +434,55 @@ describe("refusing input Stellar could not hold", () => {
     );
   });
 
+  it("accepts exactly 100 operations", () => {
+    // Pins the inclusive upper boundary of the 100-operation limit.
+    const operations = Array.from({ length: 100 }, () => ({ key: "B", weight: 2 }));
+    const r = checkPlan(account({ balance: 99_999_999_999n }), [{ operations }]);
+    assert.equal(r.transactions[0]?.outcome, "accepted");
+  });
+
+  it("refuses 101 operations", () => {
+    // Pins rejection immediately above the 100-operation limit.
+    const operations = Array.from({ length: 101 }, () => ({ key: "B", weight: 2 }));
+    assert.throws(
+      () => checkPlan(account({ balance: 99_999_999_999n }), [{ operations }]),
+      InputError,
+    );
+  });
+
+  it("accepts the largest legal fee", () => {
+    // Pins the inclusive upper boundary of the 32-bit stroop fee range.
+    const r = checkPlan(account({ balance: 99_999_999_999n }), [
+      { fee: 4_294_967_295n, operations: [{ key: "B", weight: 2 }] },
+    ]);
+    assert.equal(r.transactions[0]?.outcome, "accepted");
+  });
+
+  it("refuses a fee one stroop above the maximum", () => {
+    // Pins rejection immediately above the maximum legal fee.
+    assert.throws(
+      () => checkPlan(account({ balance: 99_999_999_999n }), [
+        { fee: 4_294_967_296n, operations: [{ key: "B", weight: 2 }] },
+      ]),
+      InputError,
+    );
+  });
+
+  it("returns unknown for a one-operation fee below the minimum", () => {
+    // Pins the minimum-fee validation boundary without treating it as invalid input.
+    const r = checkPlan(account({ balance: 99_999_999_999n }), [
+      { fee: 1n, operations: [{ key: "B", weight: 2 }] },
+    ]);
+    assert.equal(r.transactions[0]?.outcome, "unknown");
+  });
+
+  it("returns unknown when a 100-operation fee is below the assumed minimum", () => {
+    // Pins the per-operation minimum fee boundary for a 100-operation transaction.
+    const operations = Array.from({ length: 100 }, () => ({ key: "B", weight: 2 }));
+    const r = checkPlan(account({ balance: 99_999_999_999n }), [{ fee: 100n, operations }]);
+    assert.equal(r.transactions[0]?.outcome, "unknown");
+  });
+
   it("does not change the account it was given", () => {
     const a = account();
     const before = JSON.stringify(a, (_k, v) => (typeof v === "bigint" ? v.toString() : v));
